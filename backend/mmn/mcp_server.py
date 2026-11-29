@@ -385,6 +385,10 @@ Every change has an origin (manual, ticket, issue, schedule, ai, recovery) and w
 when a change answers a ticket. Work Stackpilot does itself (maintenance runs, scheduled updates, automatic recovery)
 is recorded in the calendar automatically.
 
+Active work: `list_active_work` shows everything that runs, waits or is planned per customer ("[Customer] - Task"):
+tasks and runs, runbooks, transfers, jobs, deployments, approvals, changes. Keep longer work Stackpilot cannot follow
+itself (a disk or mail migration, a project) as a work item with `save_work_item` and update it as it moves on.
+
 Proxmox maintenance: a scheduled task of kind `pve_maintenance` (save_scheduled_task) updates the Proxmox nodes of
 customers one node at a time, moves or cleanly shuts down the machines when a node must restart, restarts it, starts
 everything again in its start-up order and checks the result, inside the maintenance window and with approval when
@@ -5498,6 +5502,89 @@ async def send_change_notice(customer: str, change: str, kind: str = "announce")
         entry = await changes.send_notice(db, ch, kind, base_url=await public_base_url(db))
         await db.commit()
     return _jsonable({"change": changes.label(ch), "notice": entry})
+
+
+# ------------------------------------------------------------------ active work
+@tool("read", RO)
+async def list_active_work(customer: str | None = None, status: str | None = None, source: str | None = None,
+                           recent_hours: int = 24, horizon_days: int = 7) -> dict:
+    """One overview of all work, per customer, as "[Customer] - Task" with a status: work items (longer work
+    such as a disk or mail migration, kept with save_work_item), scheduled tasks (next run) and their runs, runbook
+    runs, data transfers (copy_data), agent jobs, deployments, AI approvals that wait for an admin, changes in the
+    change calendar, automatic recovery, the nightly checks and the app's own backups. Start here for "what is
+    running", "what is still open" or "what waits for me". `status` (comma separated): running, waiting, blocked,
+    planned, failed, done. `source` (comma separated): work_item, task, task_run, runbook_run, transfer, node_job,
+    deployment, approval, change, remediation, nightly, app_backup. Finished work of the last `recent_hours` and
+    planned work of the next `horizon_days` are included."""
+    from mmn.services import activework
+
+    def split(v: str | None, allowed: tuple[str, ...], name: str) -> set[str] | None:
+        if not v:
+            return None
+        out = {x.strip() for x in v.split(",") if x.strip()}
+        if out - set(allowed):
+            raise ToolDenied(f"{name} must be one or more of " + ", ".join(allowed))
+        return out or None
+
+    async with sessionmaker()() as db:
+        e = await _netsec_customer(db, customer)
+        data = await activework.collect(db, customer_id=e.id if e else None, recent_hours=recent_hours,
+                                        horizon_days=horizon_days, sources=split(source, activework.SOURCES, "source"),
+                                        statuses=split(status, activework.STATUSES, "status"))
+    for i in data["items"]:
+        for k in ("key", "customer_ids", "all_customers", "link"):
+            i.pop(k, None)
+        for k in [k for k, v in i.items() if v in (None, [], "")]:
+            i.pop(k)
+    return _jsonable(data)
+
+
+@tool("work", WRITE)
+async def save_work_item(title: str | None = None, customer: str | None = None, item: str | None = None,
+                         status: str | None = None, progress: int | None = None, kind: str | None = None,
+                         next_step: str | None = None, waiting_on: str | None = None, description: str | None = None,
+                         steps: list[dict] | None = None, links: list[dict] | None = None, due: str | None = None,
+                         note: str | None = None) -> dict:
+    """Keep track of longer work that Stackpilot cannot follow by itself (a disk migration done in steps, a mail
+    migration, a project at a customer) on the Active work page. Without `item` a new work item is made (`title`
+    and `customer` needed; the page shows it as "[Customer] - Title"). With `item` (id or part of the title) only
+    the fields you give change. `status`: planned, in_progress, waiting, blocked, done, cancelled. `progress`:
+    0-100 (otherwise counted from the steps). `kind`: migration, project, maintenance, incident, other.
+    `next_step`: what happens next; `waiting_on`: who or what it waits for. `steps`: [{"title", "done"}] (the whole
+    list). `links`: [{"kind": transfer|task_run|runbook_run|change|ticket|url|thread, "id", "label"}], e.g. the
+    transfers of a data migration. `due`: ISO date. `note` adds a line to the item's log. Update the item when the
+    work moves on, and set done when it is finished."""
+    from mmn.models import Environment
+    from mmn.services import activework
+
+    data: dict[str, Any] = {k: v for k, v in {
+        "title": title, "status": status, "kind": kind, "next_step": next_step, "waiting_on": waiting_on,
+        "description": description, "steps": steps, "links": links, "due_at": due, "note": note}.items()
+        if v is not None}
+    if progress is not None:
+        data["progress"] = progress
+    async with sessionmaker()() as db:
+        e = await _uptime_customer(db, customer) if customer else None
+        if e is not None:
+            data["customer_id"] = e.id
+        w = None
+        if item:
+            w = await activework.find_work_item(db, item)
+            if w is None:
+                raise ToolDenied(f"no single work item matches {item!r}: use list_active_work with source work_item")
+        elif e is None:
+            raise ToolDenied("give the customer for a new work item")
+        try:
+            w = await activework.save_work_item(db, data, by=_actor(), item=w)
+        except activework.WorkError as ex:
+            raise ToolDenied(str(ex)) from ex
+        cust = await db.get(Environment, w.customer_id) if w.customer_id else None
+        out = activework.work_item_out(w, cust.name if cust else None)
+        await db.commit()
+    from mmn.services import events
+
+    events.publish("work.updated", {"id": out["id"]})
+    return _jsonable(out)
 
 
 # ------------------------------------------------------------------ MCP hub

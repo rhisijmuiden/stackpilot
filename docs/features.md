@@ -239,7 +239,7 @@ not shown to the AI and calls are refused (stored as a "block" rule, so it also 
 - Endpoint `https://<your address>/mcp`, Streamable HTTP.
 - **OAuth 2.1** with dynamic client registration and PKCE for Claude, ChatGPT and VS Code, or a personal **API token**
   for scripts.
-- **237 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
+- **239 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
   and the gateway itself. See the **[MCP tool reference](mcp-tools.md)**.
 - Destructive tools require confirmation of the exact target, commands and service actions need a stated reason, and
   network changes can be tried as a dry run first.

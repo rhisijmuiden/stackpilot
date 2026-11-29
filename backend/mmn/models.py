@@ -1705,3 +1705,33 @@ class Change(Base):
     automatic: Mapped[bool] = mapped_column(Boolean, default=False)
 
     customer: Mapped[Environment] = relationship(lazy="joined")
+
+
+class WorkItem(Base):
+    """Work that runs longer than one job and that Stackpilot cannot see by itself (v0.30.0): a disk migration done
+    in steps, a mail migration, a project at a customer. Shown on the Active work page next to the work Stackpilot
+    tracks on its own (scheduled tasks, runbooks, transfers, approvals, changes, deployments). An admin or an AI
+    with the ``work`` scope keeps the status, progress and next step up to date. ``links`` point at the jobs that
+    belong to it ({"kind": "transfer" | "task_run" | "runbook_run" | "change" | "url", "id": ...})."""
+
+    __tablename__ = "work_items"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    customer_id: Mapped[str | None] = mapped_column(ForeignKey("environments.id", ondelete="CASCADE"), nullable=True,
+                                                    index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(16), default="project")  # migration | project | maintenance | incident | other
+    status: Mapped[str] = mapped_column(String(16), default="in_progress", index=True)
+    progress: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 0-100
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    next_step: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    waiting_on: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    steps: Mapped[list] = mapped_column(JsonType, default=list)  # [{"title": str, "done": bool}]
+    links: Mapped[list] = mapped_column(JsonType, default=list)
+    log: Mapped[list] = mapped_column(JsonType, default=list)  # [{"at", "by", "text"}], newest last, at most 50
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

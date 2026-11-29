@@ -64,6 +64,8 @@ SCOPES: dict[str, str] = {
                "maintenance window and the notices sent to the customer",
     "changes_admin": "Plan, move, cancel and complete changes in the change calendar and send notices to the customer's "
                      "contacts",
+    "work": "Keep work items on the Active work page up to date: longer work such as a migration or a project, "
+            "with its status, progress and next step",
     "docs": "Write customer documentation (pages are readable with the read scope)",
     "vault": "See the password vault (names, no secrets) and ask to use a credential: every use needs an admin's "
              "approval and is written to the vault's access log",
@@ -73,7 +75,7 @@ ADMIN_ONLY_SCOPES = {"restore", "updates", "settings", "backups", "nodes", "node
                      "guests", "guests_admin", "restore_guests", "templates", "tasks", "network", "cluster", "deploy",
                      "unifi", "unifi_admin", "doors", "hub",
                      "workstations", "reports", "runbooks", "monitoring", "tickets", "docs", "vault", "m365", "m365_admin", "netsec",
-                     "costs", "costs_admin", "changes", "changes_admin"}
+                     "costs", "costs_admin", "changes", "changes_admin", "work"}
 
 
 async def clean_customer_ids(db: AsyncSession, ids: list[str] | None) -> list[str] | None:
