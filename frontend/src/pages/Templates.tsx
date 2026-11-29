@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Input, Switch, Textarea } from "@/components/ui/form";
+import { Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
 import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/misc";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { apiUrl, del, errorMessage, get, patch, post, put } from "@/lib/api";
@@ -51,14 +51,19 @@ function AddOfficialDialog({ open, onOpenChange, existing }: { open: boolean; on
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
-  const cat = useQuery({ queryKey: ["template-catalog"], queryFn: () => get<{ checked_at: string | null; items: CatalogItem[] }>("api/templates/catalog"), enabled: open });
+  const [allArch, setAllArch] = useState(false);
+  const cat = useQuery({ queryKey: ["template-catalog"], queryFn: () => get<{ checked_at: string | null; items: CatalogItem[]; default_arch?: string }>("api/templates/catalog"), enabled: open });
   const refresh = useMutation({ mutationFn: () => post("api/templates/catalog/refresh"), onSuccess: () => cat.refetch(), onError: (e) => toast.error(errorMessage(e, t)) });
   const add = useMutation({
     mutationFn: (filename: string) => post<CtTemplate>("api/templates/official", { filename, sync: true }),
     onSuccess: (x) => { toast.success(t("tpl.added", { name: x.name })); qc.invalidateQueries({ queryKey: ["templates"] }); },
     onError: (e) => toast.error(errorMessage(e, t)),
   });
-  const items = (cat.data?.items ?? []).filter((i) => !q || i.filename.toLowerCase().includes(q.toLowerCase()) || (i.headline ?? "").toLowerCase().includes(q.toLowerCase()));
+  const arch = cat.data?.default_arch ?? "amd64";
+  // Only the nodes' architecture (amd64 by default) unless asked: the index also lists arm64 builds.
+  const items = (cat.data?.items ?? [])
+    .filter((i) => allArch || !i.arch || i.arch === arch)
+    .filter((i) => !q || i.filename.toLowerCase().includes(q.toLowerCase()) || (i.headline ?? "").toLowerCase().includes(q.toLowerCase()));
   const sections = [...new Set(items.map((i) => i.section ?? "system"))].sort((a, b) => (a === "system" ? -1 : b === "system" ? 1 : a.localeCompare(b)));
   return (
     <Dialog open={open} onOpenChange={onOpenChange} wide title={t("tpl.add_official")} description={t("tpl.add_official_desc")}>
@@ -70,7 +75,10 @@ function AddOfficialDialog({ open, onOpenChange, existing }: { open: boolean; on
           </div>
           <Button size="sm" onClick={() => refresh.mutate()} loading={refresh.isPending}>{!refresh.isPending && <RefreshCw />} {t("tpl.catalog_refresh")}</Button>
         </div>
-        <p className="text-xs text-muted">{cat.data?.checked_at ? t("tpl.catalog_checked", { when: timeAgo(cat.data.checked_at, i18n.language) }) : t("tpl.catalog_never")}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted">{cat.data?.checked_at ? t("tpl.catalog_checked", { when: timeAgo(cat.data.checked_at, i18n.language) }) : t("tpl.catalog_never")}</p>
+          <Switch checked={allArch} onCheckedChange={setAllArch} label={t("tpl.all_arch", { arch })} />
+        </div>
         {cat.isLoading ? <Spinner /> : !items.length ? <p className="py-6 text-center text-sm text-muted">{t("tpl.catalog_empty")}</p> : (
           <div className="max-h-[55vh] space-y-4 overflow-y-auto">
             {sections.map((s) => (
@@ -83,6 +91,7 @@ function AddOfficialDialog({ open, onOpenChange, existing }: { open: boolean; on
                         <div className="mono truncate text-[12.5px] font-semibold">{i.filename}</div>
                         {i.headline && <div className="truncate text-xs text-muted">{i.headline}</div>}
                       </div>
+                      {i.arch && <Badge tone={i.arch === arch ? "neutral" : "warning"}>{i.arch}</Badge>}
                       {existing.has(i.family) ? <Badge tone="online"><Check className="size-3" /> {t("tpl.in_library")}</Badge>
                         : <Button size="sm" onClick={() => add.mutate(i.filename)} loading={add.isPending && add.variables === i.filename}><Plus /> {t("tpl.add")}</Button>}
                     </div>
@@ -157,7 +166,7 @@ function CustomDialog({ open, onOpenChange, replace }: { open: boolean; onOpenCh
 function EditDialog({ tpl, onClose }: { tpl: CtTemplate; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const [f, setF] = useState({ name: tpl.name, description: tpl.description ?? "", sync: tpl.sync, storage: tpl.storage ?? "", follow_latest: tpl.follow_latest });
+  const [f, setF] = useState({ name: tpl.name, description: tpl.description ?? "", sync: tpl.sync, storage: tpl.storage ?? "", follow_latest: tpl.follow_latest, ...(tpl.kind === "official" ? { arch: tpl.arch ?? "amd64" } : {}) });
   const save = useMutation({
     mutationFn: () => patch(`api/templates/${tpl.id}`, f),
     onSuccess: () => { toast.success(t("common.saved")); qc.invalidateQueries({ queryKey: ["templates"] }); onClose(); },
@@ -171,6 +180,13 @@ function EditDialog({ tpl, onClose }: { tpl: CtTemplate; onClose: () => void }) 
         <Field label={t("gx.description")}><Textarea rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
         <Field label={t("tpl.storage")} hint={t("tpl.storage_override_hint")}><Input className="mono" value={f.storage} onChange={(e) => setF({ ...f, storage: e.target.value.trim() })} placeholder={t("tpl.storage_default")} /></Field>
         <Switch checked={f.sync} onCheckedChange={(v) => setF({ ...f, sync: v })} label={t("tpl.sync_on")} description={t("tpl.sync_on_hint")} />
+        {tpl.kind === "official" && (
+          <Field label={t("tpl.arch")} hint={t("tpl.arch_hint")}>
+            <Select value={f.arch} onChange={(e) => setF({ ...f, arch: e.target.value })}>
+              {["amd64", "arm64"].map((a) => <option key={a} value={a}>{a}</option>)}
+            </Select>
+          </Field>
+        )}
         {tpl.kind === "official" && <Switch checked={f.follow_latest} onCheckedChange={(v) => setF({ ...f, follow_latest: v })} label={t("tpl.follow_latest")} description={t("tpl.follow_latest_hint")} />}
       </div>
     </Dialog>

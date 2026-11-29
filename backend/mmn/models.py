@@ -364,6 +364,9 @@ class CtTemplate(Base):
     sync: Mapped[bool] = mapped_column(Boolean, default=True)
     storage: Mapped[str | None] = mapped_column(String(100), nullable=True)  # None = library default
     follow_latest: Mapped[bool] = mapped_column(Boolean, default=True)
+    # v0.29.1: CPU architecture an official template follows (amd64, arm64, ...). Following the newest
+    # version only moves to a file of this architecture. None = the architecture of the PVE nodes.
+    arch: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

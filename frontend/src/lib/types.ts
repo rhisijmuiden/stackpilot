@@ -525,6 +525,7 @@ export interface CtTemplate {
   sync: boolean;
   storage: string | null;
   follow_latest: boolean;
+  arch: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -543,6 +544,7 @@ export interface CatalogItem {
   filename: string;
   family: string;
   version: string | null;
+  arch: string | null;
   os: string | null;
   section: string | null;
   headline: string | null;

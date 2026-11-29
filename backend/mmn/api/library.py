@@ -129,6 +129,7 @@ class TemplatePatch(BaseModel):
     sync: bool | None = None
     storage: str | None = Field(default=None, max_length=100, pattern=r"^([A-Za-z][A-Za-z0-9_.-]*)?$")
     follow_latest: bool | None = None
+    arch: str | None = Field(default=None, max_length=16, pattern=r"^[a-z0-9]{2,16}$")
 
 
 @router.patch("/api/templates/{tpl_id}")
@@ -139,7 +140,11 @@ async def patch_template(tpl_id: str, body: TemplatePatch, request: Request, db:
     except NodeError as e:
         raise _bad(e) from e
     for k, v in body.model_dump(exclude_unset=True).items():
-        setattr(t, k, (v or None) if k == "storage" else v)
+        setattr(t, k, (v or None) if k in ("storage", "arch") else v)
+    if t.kind == "official" and t.follow_latest and ("arch" in body.model_fields_set or body.follow_latest):
+        # Another architecture (or following switched on): move to its newest file right away.
+        cat = await templates.catalog(db)
+        templates.move_to_latest(t, cat["items"], cat["default_arch"])
     await audit(db, "template.update", user=admin, target=t.filename, ip=client_ip(request),
                 **body.model_dump(exclude_unset=True, exclude={"description"}))
     await db.commit()

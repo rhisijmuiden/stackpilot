@@ -1,7 +1,8 @@
 """Central container template library.
 
 * **Official** templates come from the Proxmox VE appliance index (``pveam``). An entry follows
-  the newest version of its family (e.g. ``debian-13-standard``) unless that is turned off.
+  the newest version of its family (e.g. ``debian-13-standard``) unless that is turned off, and only
+  files of its CPU architecture (``arch``, amd64 by default, since the index also lists arm64 builds).
 * **Custom** templates are uploaded to the app (or fetched from a URL) and stored in the data
   directory, so they are part of the app's backups. Nodes download them over the agent's mTLS
   connection and check the SHA-256.
@@ -47,6 +48,34 @@ def parse_official(filename: str) -> tuple[str, str | None]:
     base = re.sub(r"\.tar\.(gz|xz|zst)$", "", filename)
     parts = base.split("_")
     return parts[0], (parts[1] if len(parts) > 1 else None)
+
+
+DEFAULT_ARCH = "amd64"
+
+
+def parse_arch(filename: str) -> str | None:
+    """``debian-13-standard_13.1-2_amd64.tar.zst`` -> ``amd64`` (None when the name has no architecture)."""
+    base = re.sub(r"\.tar\.(gz|xz|zst)$", "", filename)
+    parts = base.split("_")
+    return parts[2].lower() if len(parts) > 2 and parts[2] else None
+
+
+def version_key(version: str | None) -> tuple:
+    """Sort key for versions such as ``13.1-2`` / ``24.04-1``: numbers compare as numbers."""
+    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[.\-+~_]", version or "") if p)
+
+
+def newest_in_family(items: list[dict[str, Any]], family: str, arch: str | None) -> dict[str, Any] | None:
+    """The newest index entry of ``family`` for ``arch`` (an entry without an architecture fits any)."""
+    want = (arch or DEFAULT_ARCH).lower()
+    cands = [i for i in items if i.get("family") == family and (i.get("arch") or want) == want]
+    return max(cands, key=lambda i: version_key(i.get("version")), default=None)
+
+
+def node_arch(node_list: list[Node]) -> str:
+    """The architecture most PVE nodes run (agents report Go's GOARCH: amd64, arm64), amd64 by default."""
+    archs = [(n.arch or "").lower() for n in node_list if n.arch]
+    return max(set(archs), key=archs.count) if archs else DEFAULT_ARCH
 
 
 def custom_family(filename: str) -> str:
@@ -117,6 +146,7 @@ def template_out(t: CtTemplate, node_list: list[Node] | None = None) -> dict[str
     d = {"id": t.id, "name": t.name, "kind": t.kind, "family": t.family, "filename": t.filename,
          "version": t.version, "os": t.os, "description": t.description, "sha256": t.sha256, "size": t.size,
          "source_url": t.source_url, "sync": t.sync, "storage": t.storage, "follow_latest": t.follow_latest,
+         "arch": t.arch or (parse_arch(t.filename) if t.kind == "official" else None),
          "created_by": t.created_by, "created_at": t.created_at, "updated_at": t.updated_at}
     if node_list is not None:
         locs = []
@@ -137,7 +167,8 @@ async def pve_nodes(db: AsyncSession) -> list[Node]:
 # ------------------------------------------------------------------ official catalog
 async def catalog(db: AsyncSession) -> dict[str, Any]:
     c = await get_setting(db, "template_catalog")
-    return {"checked_at": c.get("checked_at"), "items": c.get("items") or []}
+    items = [{**i, "arch": i.get("arch") or parse_arch(i.get("filename") or "")} for i in c.get("items") or []]
+    return {"checked_at": c.get("checked_at"), "items": items, "default_arch": node_arch(await pve_nodes(db))}
 
 
 async def refresh_catalog(update_index: bool = True) -> dict[str, Any]:
@@ -162,25 +193,32 @@ async def refresh_catalog(update_index: bool = True) -> dict[str, Any]:
             continue
         fam, ver = parse_official(fname)
         items.append({"filename": fname, "family": a.get("package") or fam, "version": a.get("version") or ver,
-                      "os": a.get("os"), "section": a.get("section"), "headline": a.get("headline"),
+                      "arch": (a.get("architecture") or parse_arch(fname) or "").lower() or None, "os": a.get("os"), "section": a.get("section"), "headline": a.get("headline"),
                       "description": (a.get("description") or "")[:1000], "infopage": a.get("infopage")})
     items.sort(key=lambda i: (i["section"] != "system", i["family"]))
     async with sessionmaker()() as db:
         await set_setting(db, "template_catalog", {"checked_at": datetime.now(UTC).isoformat(), "items": items})
-        # Follow the newest version of every official template.
-        latest = {i["family"]: i for i in items}
+        # Follow the newest version of every official template, for its own architecture: the index
+        # lists amd64 and arm64 builds of a family, so "the last line" is not the right file.
+        default_arch = node_arch(await pve_nodes(db))
         changed = []
         for t in await list_templates(db):
             if t.kind != "official" or not t.follow_latest:
                 continue
-            new = latest.get(t.family)
-            if new and new["filename"] != t.filename:
-                t.previous_filenames = [*[f for f in (t.previous_filenames or []) if f != new["filename"]],
-                                        t.filename][-10:]
-                t.filename, t.version, t.updated_at = new["filename"], new["version"], datetime.now(UTC)
+            if move_to_latest(t, items, default_arch):
                 changed.append(t.name)
         await db.commit()
     return {"items": len(items), "updated": changed}
+
+
+def move_to_latest(t: CtTemplate, items: list[dict[str, Any]], default_arch: str = DEFAULT_ARCH) -> bool:
+    """Point an official template at the newest index file of its family and architecture."""
+    new = newest_in_family(items, t.family, t.arch or default_arch)
+    if not new or new["filename"] == t.filename:
+        return False
+    t.previous_filenames = [*[f for f in (t.previous_filenames or []) if f != new["filename"]], t.filename][-10:]
+    t.filename, t.version, t.updated_at = new["filename"], new["version"], datetime.now(UTC)
+    return True
 
 
 async def add_official(db: AsyncSession, filename: str, *, created_by: str | None, sync: bool = True,
@@ -196,10 +234,11 @@ async def add_official(db: AsyncSession, filename: str, *, created_by: str | Non
                                                         CtTemplate.family == (item or {}).get("family", fam)))).scalars().first()
     if exists:
         raise NodeError("this template is already in the library")
+    arch = (item or {}).get("arch") or parse_arch(filename) or node_arch(await pve_nodes(db))
     t = CtTemplate(name=(item or {}).get("headline") or fam, kind="official", family=(item or {}).get("family", fam),
                    filename=filename, version=(item or {}).get("version", ver), os=(item or {}).get("os"),
                    description=(item or {}).get("description"), sync=sync, storage=storage, follow_latest=True,
-                   previous_filenames=[], created_by=created_by)
+                   arch=arch, previous_filenames=[], created_by=created_by)
     db.add(t)
     await db.flush()
     return t
