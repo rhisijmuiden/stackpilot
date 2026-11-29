@@ -49,6 +49,38 @@ def parse_official(filename: str) -> tuple[str, str | None]:
     return parts[0], (parts[1] if len(parts) > 1 else None)
 
 
+# Proxmox VE publishes some official templates for several CPU architectures under the same
+# package name (``debian-13-standard_13.6-1_amd64`` and ``..._arm64``). The architecture is the
+# last ``_`` part of the file name; files without one are amd64 (all older index entries).
+ARCHES = {"amd64", "arm64", "i386", "armhf", "ppc64el", "riscv64", "s390x"}
+DEFAULT_ARCH = "amd64"
+
+
+def parse_arch(filename: str) -> str:
+    """``debian-13-standard_13.6-1_arm64.tar.zst`` -> ``arm64``; no architecture -> ``amd64``."""
+    base = re.sub(r"\.tar\.(gz|xz|zst)$", "", filename)
+    last = base.rsplit("_", 1)[-1].lower()
+    return last if "_" in base and last in ARCHES else DEFAULT_ARCH
+
+
+def node_arch(n: Node) -> str:
+    a = (n.arch or "").lower()
+    return {"x86_64": "amd64", "aarch64": "arm64"}.get(a, a) or DEFAULT_ARCH
+
+
+def template_arch(t: CtTemplate, node_arches: set[str] | None = None) -> str:
+    """The architecture an official library entry follows: the one it was added with, as long as
+    a Proxmox VE node runs it; otherwise the nodes' architecture (amd64 when they all do).
+
+    Older versions followed "the newest file of the family" and jumped to arm64 once Proxmox
+    published both variants under one package name; this puts such entries back."""
+    first = (t.previous_filenames or [None])[0] or t.filename
+    want = parse_arch(first)
+    if node_arches and want not in node_arches:
+        want = DEFAULT_ARCH if DEFAULT_ARCH in node_arches else sorted(node_arches)[0]
+    return want
+
+
 def custom_family(filename: str) -> str:
     base = re.sub(r"\.tar\.(gz|xz|zst)$", "", filename)
     return re.sub(r"[_-]v?\d[\w.+-]*$", "", base) or base
@@ -106,7 +138,8 @@ def status_on_node(tpl: CtTemplate, node: Node) -> dict[str, Any]:
     if tpl.filename in files:
         return {"status": "current", "volid": files[tpl.filename]}
     older = [f for f in files if f in (tpl.previous_filenames or [])
-             or (tpl.kind == "official" and parse_official(f)[0] == tpl.family)
+             or (tpl.kind == "official" and parse_official(f)[0] == tpl.family
+                 and parse_arch(f) == parse_arch(tpl.filename))
              or (tpl.kind == "custom" and custom_family(f) == tpl.family)]
     if older:
         return {"status": "outdated", "volid": files[older[0]], "present": sorted(older)}
@@ -115,6 +148,7 @@ def status_on_node(tpl: CtTemplate, node: Node) -> dict[str, Any]:
 
 def template_out(t: CtTemplate, node_list: list[Node] | None = None) -> dict[str, Any]:
     d = {"id": t.id, "name": t.name, "kind": t.kind, "family": t.family, "filename": t.filename,
+         "arch": parse_arch(t.filename) if t.kind == "official" else None,
          "version": t.version, "os": t.os, "description": t.description, "sha256": t.sha256, "size": t.size,
          "source_url": t.source_url, "sync": t.sync, "storage": t.storage, "follow_latest": t.follow_latest,
          "created_by": t.created_by, "created_at": t.created_at, "updated_at": t.updated_at}
@@ -143,7 +177,9 @@ async def catalog(db: AsyncSession) -> dict[str, Any]:
 async def refresh_catalog(update_index: bool = True) -> dict[str, Any]:
     """Read the appliance index from an online node (after ``pveam update``)."""
     async with sessionmaker()() as db:
-        cands = [n for n in await pve_nodes(db) if agent_hub.is_online(n.id)]
+        all_pve = await pve_nodes(db)
+        node_arches = {node_arch(n) for n in all_pve}
+        cands = [n for n in all_pve if agent_hub.is_online(n.id)]
     if not cands:
         raise NodeError("no Proxmox VE node is online to read the template index from")
     node = cands[0]
@@ -161,19 +197,24 @@ async def refresh_catalog(update_index: bool = True) -> dict[str, Any]:
         if not FNAME_RE.match(fname):
             continue
         fam, ver = parse_official(fname)
-        items.append({"filename": fname, "family": a.get("package") or fam, "version": a.get("version") or ver,
+        items.append({"filename": fname, "family": a.get("package") or fam, "arch": parse_arch(fname),
+                      "version": a.get("version") or ver,
                       "os": a.get("os"), "section": a.get("section"), "headline": a.get("headline"),
                       "description": (a.get("description") or "")[:1000], "infopage": a.get("infopage")})
-    items.sort(key=lambda i: (i["section"] != "system", i["family"]))
+    # amd64 first within a family, so it is the variant people see (and pick) first.
+    items.sort(key=lambda i: (i["section"] != "system", i["family"], i["arch"] != DEFAULT_ARCH, i["arch"]))
     async with sessionmaker()() as db:
         await set_setting(db, "template_catalog", {"checked_at": datetime.now(UTC).isoformat(), "items": items})
-        # Follow the newest version of every official template.
-        latest = {i["family"]: i for i in items}
+        # Follow the newest version of every official template, in the architecture it was added
+        # with. This also moves entries that an older version switched to arm64 back to amd64.
+        latest: dict[tuple[str, str], dict[str, Any]] = {}
+        for i in items:
+            latest[(i["family"], i["arch"])] = i
         changed = []
         for t in await list_templates(db):
             if t.kind != "official" or not t.follow_latest:
                 continue
-            new = latest.get(t.family)
+            new = latest.get((t.family, template_arch(t, node_arches)))
             if new and new["filename"] != t.filename:
                 t.previous_filenames = [*[f for f in (t.previous_filenames or []) if f != new["filename"]],
                                         t.filename][-10:]
@@ -192,11 +233,15 @@ async def add_official(db: AsyncSession, filename: str, *, created_by: str | Non
     fam, ver = parse_official(filename)
     if item is None and cat["items"]:
         raise NodeError("this template is not in the Proxmox VE index (refresh the list)")
-    exists = (await db.execute(select(CtTemplate).where(CtTemplate.kind == "official",
-                                                        CtTemplate.family == (item or {}).get("family", fam)))).scalars().first()
-    if exists:
+    arch = parse_arch(filename)
+    same = (await db.execute(select(CtTemplate).where(CtTemplate.kind == "official",
+                                                      CtTemplate.family == (item or {}).get("family", fam)))).scalars()
+    if any(parse_arch(x.filename) == arch for x in same):
         raise NodeError("this template is already in the library")
-    t = CtTemplate(name=(item or {}).get("headline") or fam, kind="official", family=(item or {}).get("family", fam),
+    name = (item or {}).get("headline") or fam
+    if arch != DEFAULT_ARCH:
+        name = f"{name} ({arch})"
+    t = CtTemplate(name=name, kind="official", family=(item or {}).get("family", fam),
                    filename=filename, version=(item or {}).get("version", ver), os=(item or {}).get("os"),
                    description=(item or {}).get("description"), sync=sync, storage=storage, follow_latest=True,
                    previous_filenames=[], created_by=created_by)
