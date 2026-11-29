@@ -268,6 +268,9 @@ cloud connector at the customer, new and removed consoles reported, every consol
 keys not made by the owner and consoles the connector cannot reach. New page UniFi → Fabrics, a Fabric line on the
 customer tile and the MCP tools `list_unifi_fabrics` and `sync_unifi_fabric`. No agent update is needed.
 
-Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1) are listed on the releases page. v0.27.1: the
+Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1, v0.29.1) are listed on the releases page. v0.27.1: the
 Windows agent marks its own restart after a self-update (event 7031) as expected in the event log, and a command
-that times out now stops together with the processes it started.
+that times out now stops together with the processes it started. v0.29.1: an official template in the library keeps following the CPU architecture it was added
+with (Proxmox VE now publishes Debian 13 for amd64 and arm64 under one name, and the library jumped to arm64); entries
+that moved to arm64 go back to amd64 at the next index refresh, the catalog shows the architecture, and a container
+cannot be created from a template for another architecture than the node's.

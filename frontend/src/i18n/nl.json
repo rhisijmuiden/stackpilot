@@ -1271,6 +1271,7 @@
     "added": "{{name}} toegevoegd",
     "in_library": "In bibliotheek",
     "catalog_refresh": "Index vernieuwen",
+    "arch_hint": "CPU-architectuur. Proxmox VE-nodes op Intel/AMD hebben amd64 nodig.",
     "catalog_checked": "Index gecontroleerd {{when}}",
     "catalog_never": "De index is nog niet gelezen. Vernieuw hem (er moet een node online zijn).",
     "catalog_empty": "Geen templates gevonden.",

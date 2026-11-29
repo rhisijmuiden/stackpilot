@@ -41,6 +41,11 @@ Standaard wordt de minst belaste node gekozen.
 **Proxmox → CT-templates** is één lijst van officiële en eigen containertemplates, met per node of elke template
 actueel, verouderd of afwezig is. **Naar alle nodes** (en een nachtelijke taak) zet ze op elke node.
 
+Een officiële template volgt de nieuwste versie in de CPU-architectuur waarmee hij is toegevoegd. Proxmox VE publiceert
+sommige templates (zoals Debian 13) voor zowel **amd64** als **arm64**; de catalogus toont de architectuur naast elk
+bestand, en nodes op Intel/AMD hebben amd64 nodig. Een container maken van een template voor een andere architectuur dan
+die van de node kan niet.
+
 ## Netwerk, firewall en SDN
 
 - **Proxmox → Netwerk** toont elke bridge met de guests erop, gegroepeerd per VLAN, plus SDN-netwerken en bridges waar

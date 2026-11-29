@@ -41,6 +41,10 @@ The node defaults to the least loaded one.
 **Proxmox → Templates** is one list of official and your own container templates, showing per node whether each one
 is current, outdated or missing. **Push to all nodes** (and a nightly task) puts them on every node.
 
+An official template follows the newest version in the CPU architecture it was added with. Proxmox VE publishes some
+templates (such as Debian 13) for both **amd64** and **arm64**; the catalog shows the architecture next to each file,
+and Intel/AMD nodes need amd64. A container cannot be created from a template for another architecture than the node's.
+
 ## Network, firewall and SDN
 
 - **Proxmox → Network** shows every bridge with the guests on it, grouped by VLAN, plus SDN networks and bridges that

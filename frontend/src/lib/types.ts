@@ -516,6 +516,8 @@ export interface CtTemplate {
   kind: "official" | "custom";
   family: string;
   filename: string;
+  /** CPU architecture of an official template (amd64, arm64…); null for custom templates. */
+  arch?: string | null;
   version: string | null;
   os: string | null;
   description: string | null;
@@ -542,6 +544,7 @@ export interface TemplateLibrary {
 export interface CatalogItem {
   filename: string;
   family: string;
+  arch?: string;
   version: string | null;
   os: string | null;
   section: string | null;

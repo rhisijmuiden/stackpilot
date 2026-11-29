@@ -80,10 +80,13 @@ function AddOfficialDialog({ open, onOpenChange, existing }: { open: boolean; on
                   {items.filter((i) => (i.section ?? "system") === s).map((i) => (
                     <div key={i.filename} className="flex items-center gap-3 px-3 py-2">
                       <div className="min-w-0 flex-1">
-                        <div className="mono truncate text-[12.5px] font-semibold">{i.filename}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="mono truncate text-[12.5px] font-semibold">{i.filename}</span>
+                          {i.arch && <span title={t("tpl.arch_hint")}><Badge tone={i.arch === "amd64" ? "neutral" : "warning"}>{i.arch}</Badge></span>}
+                        </div>
                         {i.headline && <div className="truncate text-xs text-muted">{i.headline}</div>}
                       </div>
-                      {existing.has(i.family) ? <Badge tone="online"><Check className="size-3" /> {t("tpl.in_library")}</Badge>
+                      {existing.has(`${i.family}|${i.arch ?? "amd64"}`) ? <Badge tone="online"><Check className="size-3" /> {t("tpl.in_library")}</Badge>
                         : <Button size="sm" onClick={() => add.mutate(i.filename)} loading={add.isPending && add.variables === i.filename}><Plus /> {t("tpl.add")}</Button>}
                     </div>
                   ))}
@@ -207,7 +210,7 @@ export function TemplatesPage() {
     return () => window.removeEventListener("mmn:template-error", h);
   }, [t]);
   const data = lib.data;
-  const families = useMemo(() => new Set((data?.templates ?? []).map((x) => x.family)), [data]);
+  const families = useMemo(() => new Set((data?.templates ?? []).filter((x) => x.kind === "official").map((x) => `${x.family}|${x.arch ?? "amd64"}`)), [data]);
   const totals = useMemo(() => {
     const s = { current: 0, outdated: 0, missing: 0, unknown: 0 };
     for (const x of data?.templates ?? []) for (const k of Object.keys(s) as (keyof typeof s)[]) s[k] += x.summary?.[k] ?? 0;

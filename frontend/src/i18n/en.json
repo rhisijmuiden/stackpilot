@@ -1271,6 +1271,7 @@
     "added": "{{name}} added",
     "in_library": "In library",
     "catalog_refresh": "Refresh index",
+    "arch_hint": "CPU architecture. Proxmox VE nodes on Intel/AMD need amd64.",
     "catalog_checked": "Index checked {{when}}",
     "catalog_never": "The index has not been read yet. Refresh it (needs an online node).",
     "catalog_empty": "No templates found.",

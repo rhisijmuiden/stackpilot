@@ -36,6 +36,8 @@ class FakePve:
         self.snapshots: dict[int, list[dict]] = {101: [], 102: []}
         self.files: list[str] = []
         self.fail_scripts_for: set[int] = set()
+        self.aplinfo = [{"template": "debian-13-standard_13.1-2_amd64.tar.zst", "package": "debian-13-standard",
+                         "version": "13.1-2", "os": "debian-13", "section": "system", "headline": "Debian 13"}]
 
     def exec(self, p: dict) -> dict:
         return {"exit_code": 0, "stdout": "", "stderr": ""}
@@ -77,8 +79,7 @@ class FakePve:
         if path == "/cluster/sdn/vnets":
             return []
         if path == "/nodes/localhost/aplinfo":
-            return [{"template": "debian-13-standard_13.1-2_amd64.tar.zst", "package": "debian-13-standard",
-                     "version": "13.1-2", "os": "debian-13", "section": "system", "headline": "Debian 13"}]
+            return self.aplinfo
         raise ValueError(f"unexpected api {method} {path}")
 
     async def job(self, job_id: str, lines: list[str], ok: bool = True, result: dict | None = None,
@@ -255,6 +256,32 @@ async def test_guests_templates_tasks_console(admin_client, client, live_server)
         assert r.status_code == 201, r.text
         assert r.json()["locations"][0]["status"] == "outdated"
 
+        # Official template: Proxmox VE publishes amd64 and arm64 under one package name; the
+        # library entry keeps following amd64 (it used to jump to arm64, the last one in the index).
+        assert (await c.post("/api/templates/catalog/refresh")).status_code == 200
+        r = await c.post("/api/templates/official", json={"filename": "debian-13-standard_13.1-2_amd64.tar.zst"})
+        assert r.status_code == 201, r.text
+        deb = r.json()
+        assert deb["arch"] == "amd64"
+        agent.aplinfo = [{**agent.aplinfo[0], "template": f"debian-13-standard_13.6-1_{a}.tar.zst", "version": "13.6-1"}
+                         for a in ("amd64", "arm64")]
+        assert (await c.post("/api/templates/catalog/refresh")).status_code == 200
+        cat = (await c.get("/api/templates/catalog")).json()["items"]
+        assert [i["arch"] for i in cat] == ["amd64", "arm64"]
+        lib = (await c.get("/api/templates")).json()
+        deb = next(t for t in lib["templates"] if t["id"] == deb["id"])
+        assert deb["filename"] == "debian-13-standard_13.6-1_amd64.tar.zst" and deb["arch"] == "amd64"
+        # The arm64 variant can be added as its own entry, the amd64 one not twice.
+        assert (await c.post("/api/templates/official",
+                             json={"filename": "debian-13-standard_13.6-1_amd64.tar.zst"})).status_code == 400
+        r = await c.post("/api/templates/official", json={"filename": "debian-13-standard_13.6-1_arm64.tar.zst"})
+        assert r.status_code == 201 and r.json()["name"].endswith("(arm64)")
+        # ...but a container on this amd64 node cannot be made from it.
+        r2 = await c.post("/api/guests/create/ct", json={"node_id": node_id, "name": "arm", "template_id": r.json()["id"],
+                                                         "password": "secret123"})
+        assert r2.status_code == 400 and "arm64" in r2.text
+        await c.delete(f"/api/templates/{r.json()['id']}")
+
         # VM from a cloud image: one script on the node, secrets passed as environment.
         r = await c.post("/api/guests/create/vm", json={
             "node_id": node_id, "name": "deb13", "source": "cloud", "cloud_image": "debian-13",
@@ -360,6 +387,25 @@ var_unprivileged="${var_unprivileged:-1}"
          "filename": "debian-13-standard_13.0-1_amd64.tar.zst"}]}}})
     assert templates.status_on_node(t, n)["status"] == "outdated"
     assert templates.status_on_node(t, Node(storage_scan={}))["status"] == "unknown"
+    # An arm64 file of the same package is not an older version of the amd64 template.
+    n_arm = Node(storage_scan={"checked_at": "x", "storages": {"local": {"files": [
+        {"volid": "local:vztmpl/debian-13-standard_13.0-1_arm64.tar.zst",
+         "filename": "debian-13-standard_13.0-1_arm64.tar.zst"}]}}})
+    assert templates.status_on_node(t, n_arm)["status"] == "missing"
+
+    assert templates.parse_arch("debian-13-standard_13.6-1_arm64.tar.zst") == "arm64"
+    assert templates.parse_arch("debian-13-standard_13.6-1_amd64.tar.zst") == "amd64"
+    assert templates.parse_arch("alpine-3.22-default_20250617_amd64.tar.xz") == "amd64"
+    assert templates.parse_arch("rhis-base_1.0.tar.zst") == "amd64"
+    # An entry that an older version moved to arm64 goes back to the architecture it was added with.
+    moved = CtTemplate(kind="official", family="debian-13-standard", filename="debian-13-standard_13.6-1_arm64.tar.zst",
+                       previous_filenames=["debian-13-standard_13.1-2_amd64.tar.zst"])
+    assert templates.template_arch(moved, {"amd64"}) == "amd64"
+    # Added as arm64 while every node runs amd64: follow amd64.
+    arm = CtTemplate(kind="official", family="x", filename="x_1_arm64.tar.zst", previous_filenames=[])
+    assert templates.template_arch(arm, {"amd64"}) == "amd64"
+    assert templates.template_arch(arm, {"amd64", "arm64"}) == "arm64"
+    assert templates.node_arch(Node(arch="x86_64")) == "amd64" and templates.node_arch(Node(arch=None)) == "amd64"
 
 
 def test_nginx_has_stream_and_upload():

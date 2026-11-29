@@ -512,6 +512,9 @@ async def create_ct(db: AsyncSession, body: CreateCtIn, *, source: str = "ui",
     tpl = None
     if body.template_id:
         tpl = await templates.get_template(db, body.template_id)
+        if tpl.kind == "official" and node.arch and templates.parse_arch(tpl.filename) != templates.node_arch(node):
+            raise NodeError(f"template {tpl.filename} is for {templates.parse_arch(tpl.filename)}, "
+                            f"node {node.name} runs {templates.node_arch(node)}")
     job = await nodes.create_job(node.id, "guest.create", {"vmid": vmid, "name": body.name, "type": "lxc",
                                                            "template": tpl.filename if tpl else body.ostemplate},
                                  source=source, requested_by=requested_by, exclusive=False,
