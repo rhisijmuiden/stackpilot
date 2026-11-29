@@ -37,6 +37,7 @@ Stackpilot is built in phases. Each phase is one pull request and one minor rele
 | – | v0.25.0 | New navigation: top bar with customer switcher (what is linked per customer), Ctrl+K search and a band showing the customer you work in; left menu regrouped by task with Integrations and Settings at the bottom |
 | – | v0.26.0 | Customer overview with a tile for everything linked and "what is not set up yet"; Integrations page with step-by-step guides (GitHub, Microsoft 365, UniFi, MCP servers, AI apps, agents, mail, app backups); view the customer portal as a customer (read only); portal settings moved to Settings |
 | – | v0.27.0 | Software library: several GitHub tokens with expiry warnings, repositories (product, customer-specific, tooling) linked to customers with rights to deploy and for the AI, a repositories × customers matrix, creating repositories on GitHub from Stackpilot, deployments onto Linux servers |
+| – | v0.30.0 | Active work: one page (and the MCP tool `list_active_work`) with everything that runs, waits or is planned per customer as "[Customer] - Task" (scheduled tasks and runs, runbooks, data transfers, agent jobs, deployments, approvals, changes, recovery), plus work items for longer work such as a disk or mail migration (`save_work_item`, scope `work`) |
 
 ## What each phase added
 

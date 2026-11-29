@@ -19,6 +19,7 @@ import {
   KeyRound,
   Layers,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Mail,
   Menu,
@@ -259,6 +260,12 @@ export function Layout() {
     refetchInterval: 300_000,
   });
 
+  const workBadge = useQuery({
+    queryKey: ["work", "badge"],
+    queryFn: () => get<{ running: number; waiting: number }>("api/work/badge"),
+    refetchInterval: 60_000,
+  });
+
   const ticketCounts = useQuery({
     queryKey: ["ticket-counts"],
     queryFn: () => get<{ needs_reply: number }>("api/tickets/counts"),
@@ -270,6 +277,7 @@ export function Layout() {
       title: t("nav.section.today"),
       items: [
         { to: "/", icon: <LayoutDashboard />, label: t("nav.command_center") },
+        { to: "/work", icon: <ListTodo />, label: t("nav.work"), badge: ((workBadge.data?.running ?? 0) + (workBadge.data?.waiting ?? 0)) || undefined },
         { to: "/ai/nightly", icon: <Sunrise />, label: t("nav.nightly") },
         { to: "/ai/approvals", icon: <Hand />, label: t("nav.approvals"), admin: true, badge: pending.data?.pending },
         { to: "/tickets", icon: <LifeBuoy />, label: t("nav.tickets"), badge: ticketCounts.data?.needs_reply || undefined },

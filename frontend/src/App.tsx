@@ -30,6 +30,7 @@ import { GeneralPage, MailPage, NotificationsPage, WebServerPage } from "@/pages
 import { UsersPage } from "@/pages/Users";
 import { CopyPage, LogSearchPage, ServersPage, SoftwarePage } from "@/pages/Servers";
 import { WorkstationDetailPage, WorkstationsPage } from "@/pages/Workstations";
+import { WorkPage } from "@/pages/Work";
 import { lazy, Suspense, type ReactNode } from "react";
 
 // Phase 4 pages are loaded on demand to keep the first load small.
@@ -87,6 +88,7 @@ export default function App() {
         <Route index element={<CommandCenterPage />} />
         <Route path="dashboard" element={<Navigate to="/" replace />} />
         <Route path="account" element={<AccountPage />} />
+        <Route path="work" element={<WorkPage />} />
         <Route path="ai/connections" element={<ConnectionsPage />} />
         <Route path="ai/tokens" element={<TokensPage />} />
         <Route path="ai/activity" element={<RequireAuth admin><AiActivityPage /></RequireAuth>} />

@@ -107,6 +107,7 @@ def _criteria(ids: list[str]):
         VaultItem,
         VaultItemHistory,
         VpnTunnel,
+        WorkItem,
     )
 
     node_ids = select(Node.id).where(Node.environment_id.in_(ids)).scalar_subquery()
@@ -119,6 +120,7 @@ def _criteria(ids: list[str]):
     return [
         with_loader_criteria(Document, Document.customer_id.in_(ids), include_aliases=True),
         with_loader_criteria(Change, Change.customer_id.in_(ids), include_aliases=True),
+        with_loader_criteria(WorkItem, WorkItem.customer_id.in_(ids), include_aliases=True),
         with_loader_criteria(CostItem, CostItem.customer_id.in_(ids), include_aliases=True),
         with_loader_criteria(CostRate, or_(CostRate.customer_id.is_(None), CostRate.customer_id.in_(ids)),
                              include_aliases=True),

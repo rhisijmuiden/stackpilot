@@ -1521,3 +1521,71 @@ export interface CoverageRow {
 
 export interface BackupVolume { volid: string; vmid: number; ctime: string | null; size: number; format: string; type: "qemu" | "lxc"; storage: string; storage_type: string | null; node: string | null; notes: string; protected: boolean; encrypted: boolean; verified: string | null }
 export interface BackupFileEntry { path: string; name: string; type: string; leaf: boolean; size: number | null; mtime: string | null }
+
+// ------------------------------------------------------------------ active work (v0.30.0)
+export type WorkStatus = "running" | "waiting" | "blocked" | "planned" | "failed" | "done";
+export type WorkSource = "work_item" | "task" | "task_run" | "runbook_run" | "transfer" | "node_job" | "deployment"
+  | "approval" | "change" | "remediation" | "nightly" | "app_backup";
+
+export interface WorkStep { title: string; done: boolean }
+export interface WorkLink { kind: string; id: string; label?: string }
+
+export interface ActiveWorkEntry {
+  key: string;
+  source: WorkSource;
+  id: string;
+  title: string;
+  display_title: string;
+  status: WorkStatus;
+  raw_status: string | null;
+  customer_id: string | null;
+  customer_ids: string[];
+  customer_name: string;
+  all_customers: boolean;
+  kind: string | null;
+  progress: number | null;
+  started_at: string | null;
+  updated_at: string | null;
+  next_at: string | null;
+  finished_at: string | null;
+  detail: string | null;
+  waiting_on: string | null;
+  next_step: string | null;
+  link: string | null;
+  machine?: string;
+  stage?: string;
+  steps?: WorkStep[];
+}
+
+export interface ActiveWork {
+  items: ActiveWorkEntry[];
+  counts: Record<WorkStatus, number>;
+  per_customer: Record<string, Record<WorkStatus, number>>;
+  generated_at: string;
+  recent_hours: number;
+  horizon_days: number;
+}
+
+export interface WorkItem {
+  id: string;
+  customer_id: string | null;
+  customer_name: string | null;
+  title: string;
+  display_title: string;
+  kind: "migration" | "project" | "maintenance" | "incident" | "other";
+  status: "planned" | "in_progress" | "waiting" | "blocked" | "done" | "cancelled";
+  progress: number | null;
+  computed_progress: number | null;
+  description: string | null;
+  next_step: string | null;
+  waiting_on: string | null;
+  steps: WorkStep[];
+  links: WorkLink[];
+  log: { at: string; by: string; text: string; status?: string }[];
+  due_at: string | null;
+  created_at: string;
+  created_by: string | null;
+  updated_at: string;
+  updated_by: string | null;
+  finished_at: string | null;
+}

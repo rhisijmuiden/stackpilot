@@ -120,6 +120,7 @@ plugins:
             Automatic recovery: Automatisch herstel
             Scheduled tasks and Proxmox maintenance: Geplande taken en Proxmox-onderhoud
             Change calendar: Wijzigingskalender
+            Active work: Lopende taken
             Monthly reports: Maandrapporten
             Care: Zorg
             Customer backups: Klantbackups
@@ -167,6 +168,7 @@ nav:
       - Automatic recovery: automation/recovery.md
       - Scheduled tasks and Proxmox maintenance: automation/maintenance.md
       - Change calendar: automation/change-calendar.md
+      - Active work: automation/active-work.md
       - Monthly reports: automation/reports.md
   - Care:
       - Customer backups: care/backups.md
