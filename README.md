@@ -14,7 +14,7 @@
   <a href="https://github.com/rhisijmuiden/stackpilot/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/rhisijmuiden/stackpilot?label=release&color=14223D"></a>
   <a href="https://github.com/rhisijmuiden/stackpilot/actions/workflows/release.yml"><img alt="Release build" src="https://img.shields.io/github/actions/workflow/status/rhisijmuiden/stackpilot/release.yml?label=build"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/runs%20on-Debian%2013-FF6B57">
-  <img alt="MCP tools" src="https://img.shields.io/badge/MCP%20tools-239-9CC3FF">
+  <img alt="MCP tools" src="https://img.shields.io/badge/MCP%20tools-240-9CC3FF">
   <img alt="English and Dutch" src="https://img.shields.io/badge/languages-EN%20%7C%20NL-F6F7FB">
   <a href="https://rhisijmuiden.github.io/stackpilot/"><img alt="Help site" src="https://img.shields.io/badge/help-rhisijmuiden.github.io%2Fstackpilot-14223D"></a>
 </p>
@@ -77,7 +77,7 @@ pauses all AI actions.
 | | |
 | --- | --- |
 | 🤖 **AI gateway** | Command center, approvals inbox (app + mail), policies per risk level, customer and token, maintenance windows, kill switch, AI sessions and activity log. |
-| 🧰 **239 MCP tools** | Read logs, restart services, run commands, patch, manage VMs, network, HA, deployments and UniFi, all through one endpoint with OAuth 2.1 or API tokens. [Full list](docs/mcp-tools.md). |
+| 🧰 **240 MCP tools** | Read logs, restart services, run commands, patch, manage VMs, network, HA, deployments and UniFi, all through one endpoint with OAuth 2.1 or API tokens. [Full list](docs/mcp-tools.md). |
 | 🏢 **Customers** | Customer switcher, customer page with Proxmox, servers, workstations, network and AI access, contacts, notes for the AI, maintenance window, SLA and an optimisation scan. |
 | 💻 **Workstations** | PCs and laptops per customer: hardware, OS, logged-in user, installed software, disks and SSD wear, Windows Update history, Defender, BitLocker/LUKS, firewall, TPM, a security status, and remote actions (Defender scan, signature update, Group Policy refresh, message, log off). |
 | 🌅 **Nightly checks & morning summary** | Every night every customer is checked: updates, security updates with the CVEs they fix, full disks, certificates that expire, failed or missing backups and the optimisation scan. In the morning one summary in the app and by mail, with what is new and resolved, and proposals you approve with one click; changes wait for the customer's maintenance window. |
@@ -100,7 +100,7 @@ pauses all AI actions.
 | 🧭 **Navigation & integrations** | A top bar with a customer switcher (the whole app follows the customer you pick), Ctrl+K search and approvals; a customer overview with a tile for everything linked and *what is not set up yet*; an Integrations page with step-by-step guides for GitHub, Microsoft 365, UniFi, MCP servers, AI apps, agents, mail and backups; view the customer portal as the customer sees it. |
 | 💶 **Costs & licences** | What every customer costs per month as the basis for invoicing: resources and machines at your price list, Microsoft 365 licences, contracts, licences and hardware, with a PDF/CSV statement per month and warnings before a contract, licence or warranty runs out or must be cancelled. |
 | ⏱️ **Scheduled tasks & Proxmox maintenance** | Container and node updates, template sync or your own bash/PowerShell script on a cron schedule, with snapshot, rollback and a mailed report. **Proxmox maintenance** patches clusters node by node: checks before, machines moved away or shut down cleanly, restarts in Proxmox start-up order, checks after, and a timeline report in plain words for each customer. |
-| 📦 **Software library & deployments** | Several GitHub tokens (one per owner, with expiry warnings), repositories as product, customer-specific or tooling, linked to customers with rights to deploy and for the AI, a repositories × customers matrix, new repositories created from Stackpilot, and deployments into a container or onto a Linux server (prod/test branch, on push or by polling, snapshot first in containers). |
+| 📦 **Software library & deployments** | Every repository of your GitHub accounts in the library automatically (also new ones), several GitHub tokens (one per owner, with expiry warnings), repositories as product, customer-specific or tooling, linked to customers with rights to deploy and for the AI, a repositories × customers matrix, new repositories created from Stackpilot, and deployments into a container or onto a Linux server (prod/test branch, on push or by polling, snapshot first in containers). |
 | 💾 **App backups** | Full and incremental, encrypted (AES-256-GCM), to FTP, FTPS, SFTP or SCP, scheduled, with restore from the remote location. |
 | ✉️ **Mail server** | Your own SMTP server with STARTTLS or TLS, minimum TLS 1.2/1.3 and DKIM signing, for alerts, approvals and reports. |
 | 🔄 **Updates in the app** | Info & updates shows the version, checks GitHub, switches between production (`main`) and test (`test`) and installs, with database backup and automatic rollback. |
@@ -200,7 +200,7 @@ see **[installation](docs/install.md)**.
 | --- | --- |
 | **[Help site](https://rhisijmuiden.github.io/stackpilot/)** | How everything works, step by step, in plain language (English and Dutch) |
 | [Feature guide](docs/features.md) | Every part of the app, page by page |
-| [MCP tool reference](docs/mcp-tools.md) | All 239 tools with risk level, scope and parameters (generated from the code) |
+| [MCP tool reference](docs/mcp-tools.md) | All 240 tools with risk level, scope and parameters (generated from the code) |
 | [Installation](docs/install.md) | Install, upgrade, reverse proxy (Zoraxy), agents, file locations, development |
 | [Architecture](docs/architecture.md) | Components, agent protocol, security model |
 | [Release history](docs/history.md) | What each phase and release added |
@@ -233,6 +233,7 @@ see **[installation](docs/install.md)**.
 | – | **Software library**: several GitHub tokens, repositories with rights per customer, create repositories, deploy onto Linux servers | ✅ Done (v0.27.0) |
 | – | **Veeam Backup & Replication** restore points linked to machines | ✅ Done (v0.28.0) |
 | – | **UniFi Fabrics**: one Site Manager key per Fabric, consoles linked through the cloud connector | ✅ Done (v0.29.0) |
+| – | **All GitHub repositories in the library automatically**, linked to customers later and deployable from the library | ✅ Done (v0.31.0) |
 | – | **Navigation 2.0**: a rail with seven areas and a panel with their pages, "Action needed" in the top bar, breadcrumbs, a menu per customer that only shows what is set up, and a compact layout | ✅ Done (v0.32.0) |
 
 What every release added: [release history](docs/history.md).

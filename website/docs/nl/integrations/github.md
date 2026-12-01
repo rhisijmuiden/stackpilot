@@ -25,7 +25,16 @@ repository kan aan meerdere klanten gekoppeld zijn.
   *Tooling* (je eigen scripts en tools).
 - **Rechten per klant**: *Mag uitrollen* (mag op de containers en servers van die klant) en *AI mag lezen*. Stel ze per
   repository in, of in de **matrix** van repositories × klanten, waar je met één klik koppelt of weghaalt.
-- **Toevoegen vanaf GitHub** importeert repositories die je tokens kunnen zien.
+- **Alle repositories komen er vanzelf in**: alles wat je tokens kunnen zien wordt automatisch in de bibliotheek gezet,
+  meteen nadat je een token toevoegt en daarna elke 15 minuten, dus ook nieuwe repositories op GitHub verschijnen
+  vanzelf. Ze beginnen als *Product* en zijn **aan geen enkele klant gekoppeld**, dus er wordt niets uitgerold tot je ze
+  koppelt. **Nu synchroniseren** haalt ze direct op; de balk boven de lijst toont per token de laatste synchronisatie,
+  en met een schakelaar zet je de automatische synchronisatie voor één token uit. Het filter **Nog niet gekoppeld** toont
+  wat nog een klant nodig heeft.
+- Een repository die op GitHub gearchiveerd is krijgt *Gearchiveerd*; een die je tokens niet meer zien krijgt *Weg van
+  GitHub*. Geen van beide wordt verwijderd, dus rechten en deployments blijven. Soort, rechten en notities worden nooit
+  overschreven door een synchronisatie.
+- Met **Toevoegen vanaf GitHub** kies je nog steeds zelf repositories en koppel je ze in één keer aan klanten.
 - **Nieuwe repository** maakt er een aan op GitHub (je account of een organisatie, privé of openbaar, met eventueel een
   `.gitignore` en een `test`-branch) en zet hem in één keer in de bibliotheek.
 
@@ -36,7 +45,8 @@ halen verandert niets op GitHub.
 
 **Automatisering → Software & uitrol → Deployments** zet een repository op een machine en houdt hem bij.
 
-1. Klik op **Nieuwe deployment** en kies een repository uit de bibliotheek.
+1. Klik op **Uitrollen** naast een repository in de bibliotheek, of hier op **Nieuwe deployment** en kies een
+   repository.
 2. Kies een **productie**- en een **test**-branch.
 3. Kies het doel: een **container** op Proxmox VE of een **Linux-server** met de agent.
 4. Kies een voorinstelling (een installatiescript in de repo, Python, Node.js, een statische site) of schrijf je eigen
@@ -49,7 +59,9 @@ In een container maakt Stackpilot **eerst een snapshot** en zet die terug als de
 geen snapshots, dus test eerst op de testbranch. **Aanmaken → GitHub** maakt in één keer een nieuwe container en rolt
 erin uit.
 
-Een deployment wordt alleen opgeslagen als de repository bij die klant uitgerold mag worden. Het token komt alleen
+Een deployment wordt alleen opgeslagen als de repository bij die klant uitgerold mag worden. Bij een nieuwe deployment
+staat **Koppel de repository aan deze klant als dat nog niet zo is** aangevinkt: dat geeft de repository in dezelfde
+stap vrij voor de klant van de gekozen container of server. Het token komt alleen
 tijdens het uitrollen op de machine.
 
 ## Samen met de AI

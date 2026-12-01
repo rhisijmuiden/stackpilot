@@ -56,12 +56,20 @@ async def add_account(body: AccountIn, request: Request, db: AsyncSession = Depe
         raise _gh(e) from e
     await audit(db, "github.account_add", user=admin, ip=client_ip(request), target=a.name, login=a.login)
     await db.commit()
+    # every repository of the new token goes into the library right away
+    try:
+        res = await gl.sync(db, a.id)
+        await audit(db, "repo.sync", user=admin, ip=client_ip(request), target=a.name, added=len(res["added"]))
+        await db.commit()
+    except Exception:  # noqa: BLE001 - the account is saved; the scheduled sync tries again
+        await db.rollback()
     return gl.account_out(a)
 
 
 class AccountUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=100)
     token: str | None = Field(default=None, max_length=500)
+    auto_sync: bool | None = None
 
 
 @router.put("/api/github/accounts/{aid}")
@@ -75,8 +83,10 @@ async def update_account(aid: str, body: AccountUpdate, request: Request, db: As
         raise _gh(e) from e
     if body.name and body.name.strip():
         a.name = body.name.strip()
+    if body.auto_sync is not None:
+        a.auto_sync = body.auto_sync
     await audit(db, "github.account_update", user=admin, ip=client_ip(request), target=a.name,
-                token_replaced=bool(body.token))
+                token_replaced=bool(body.token), auto_sync=a.auto_sync)
     await db.commit()
     return gl.account_out(a)
 
@@ -118,6 +128,27 @@ async def remote(account: str | None = None, q: str | None = None, db: AsyncSess
 @router.get("/api/repos")
 async def library(db: AsyncSession = Depends(get_db), _: User = Depends(current_user)):
     return await gl.library(db)
+
+
+@router.get("/api/repos/sync")
+async def sync_status(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
+    out = await gl.sync_status(db)
+    await db.commit()
+    return out
+
+
+@router.post("/api/repos/sync")
+async def sync_now(request: Request, account: str | None = None, db: AsyncSession = Depends(get_db),
+                   admin: User = Depends(require_admin)):
+    """Fetch every repository of the connected GitHub accounts into the library now."""
+    try:
+        res = await gl.sync(db, account)
+    except (gl.GitHubError, httpx.HTTPError) as e:
+        raise _gh(e) from e
+    await audit(db, "repo.sync", user=admin, ip=client_ip(request), added=len(res["added"]),
+                missing=len(res["missing"]))
+    await db.commit()
+    return res
 
 
 @router.post("/api/repos/import", status_code=201)

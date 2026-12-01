@@ -239,7 +239,7 @@ not shown to the AI and calls are refused (stored as a "block" rule, so it also 
 - Endpoint `https://<your address>/mcp`, Streamable HTTP.
 - **OAuth 2.1** with dynamic client registration and PKCE for Claude, ChatGPT and VS Code, or a personal **API token**
   for scripts.
-- **239 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
+- **240 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
   and the gateway itself. See the **[MCP tool reference](mcp-tools.md)**.
 - Destructive tools require confirmation of the exact target, commands and service actions need a stated reason, and
   network changes can be tried as a dry run first.
@@ -810,7 +810,15 @@ one repository can be linked to several customers, and per customer you set what
 - **Rights per customer**: *May deploy* (it may go onto that customer's containers and servers) and *AI may read*.
   Set them in the list (Rights) or in the **matrix** of repositories × customers, where one click links, adds AI
   access or removes.
-- **Add from GitHub** imports repositories the tokens can see; **New repository** creates one on GitHub (your account
+- **All repositories automatically** (v0.31.0): every repository the tokens can see is added to the library right
+  after a token is added and then every 15 minutes (scheduler job `github-sync`), so new repositories on GitHub come
+  in by themselves. They start as *Product* without customers, so nothing is deployable until linked. **Sync now**
+  runs it at once; per token a switch turns the automatic sync off. A sync refreshes description, visibility,
+  default branch, last push and *Archived*, and never touches kind, rights or notes. A repository no token sees any
+  more is marked *Gone from GitHub* (not removed) and clears when it is visible again. Filter **Not linked yet**.
+- **Deploy** on a row opens a new deployment for that repository; *Link the repository to this customer if it isn't
+  yet* (on by default for a new deployment) releases it for the target's customer in the same step.
+- **Add from GitHub** imports repositories by hand, linked to customers in one go; **New repository** creates one on GitHub (your account
   or an organisation, private or public, optional `.gitignore` and a `test` branch for the test channel) and adds it
   to the library in one go.
 - With a customer picked in the top bar only that customer's repositories show. The customer overview has a
@@ -818,7 +826,8 @@ one repository can be linked to several customers, and per customer you set what
 - Repositories you deployed before v0.27.0 are put in the library automatically, linked to the customers they run
   at. Removing a repository from the library changes nothing on GitHub.
 
-AI tools: `list_software_repos`, `create_github_repo`, `link_repo_to_customer`, `list_github_repos`.
+AI tools: `list_software_repos` (`unlinked` for what has no customer yet), `sync_github_repos`, `create_github_repo`,
+`link_repo_to_customer`, `list_github_repos`; `save_deployment` takes `link_customer`.
 
 ### Deployments from GitHub
 

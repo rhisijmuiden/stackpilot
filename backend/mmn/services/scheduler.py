@@ -338,7 +338,20 @@ async def _tickets_close_job() -> None:
         log.exception("closing resolved tickets failed")
 
 
+async def _github_sync_job() -> None:
+    from mmn.services import github_library
+
+    try:
+        await github_library.sync_job()
+    except Exception:  # noqa: BLE001
+        log.exception("syncing GitHub repositories failed")
+
+
 async def start() -> None:
+    from mmn.services.github_library import SYNC_MINUTES
+
+    scheduler.add_job(_github_sync_job, "interval", minutes=SYNC_MINUTES, id="github-sync", replace_existing=True,
+                      coalesce=True, max_instances=1, next_run_time=datetime.now(UTC) + timedelta(minutes=3))
     scheduler.add_job(_inventory_job, "interval", minutes=30, id="workstation-inventory", replace_existing=True,
                       coalesce=True, max_instances=1)
     scheduler.add_job(_backup_coverage_job, "interval", minutes=30, id="backup-coverage", replace_existing=True,

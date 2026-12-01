@@ -12,6 +12,11 @@ servers) and ``ai_read`` (an AI token limited to that customer may read the repo
 
 A repository that is deployed but not yet in the library is added on the fly, linked to the customer
 of the target, so existing deployments keep working.
+
+v0.31.0: every repository the connected tokens can see is added to the library automatically (every
+``SYNC_MINUTES``, right after a token is added, and on demand), not linked to any customer. Linking it to
+a customer later makes it deployable there. Repositories that disappear from GitHub are marked
+``missing``, never removed, so their deployments and rights stay.
 """
 
 from __future__ import annotations
@@ -34,6 +39,8 @@ API_BASE = "https://api.github.com"
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 EXPIRY_WARN_DAYS = 14
+SYNC_MINUTES = 15
+SYNC_MAX_PAGES = 30  # 3000 repositories per token
 KINDS = ("product", "customer", "tooling")
 
 
@@ -97,7 +104,9 @@ def account_out(a: GithubAccount) -> dict[str, Any]:
     return {"id": a.id, "name": a.name, "login": a.login, "token_kind": a.token_kind, "scopes": a.scopes or [],
             "expires_at": a.expires_at.isoformat() if a.expires_at else None, "expires_in_days": days,
             "expiring": days is not None and days <= EXPIRY_WARN_DAYS, "status": a.status, "last_error": a.last_error,
-            "checked_at": a.checked_at.isoformat() if a.checked_at else None, "created_at": a.created_at.isoformat()}
+            "checked_at": a.checked_at.isoformat() if a.checked_at else None, "created_at": a.created_at.isoformat(),
+            "auto_sync": a.auto_sync is not False, "synced_at": a.synced_at.isoformat() if a.synced_at else None,
+            "sync_error": a.sync_error, "repo_count": a.repo_count}
 
 
 async def ensure_legacy(db: AsyncSession) -> None:
@@ -199,6 +208,27 @@ async def token_for(db: AsyncSession, repo: str | None = None) -> str | None:
 
 
 # ------------------------------------------------------------------ remote repositories
+def _remote_item(r: dict[str, Any], account_id: str) -> dict[str, Any]:
+    return {"full_name": r.get("full_name") or "", "private": bool(r.get("private")),
+            "default_branch": r.get("default_branch"), "description": r.get("description") or "",
+            "pushed_at": r.get("pushed_at"), "html_url": r.get("html_url"),
+            "archived": bool(r.get("archived")), "account_id": account_id}
+
+
+async def _fetch(a: GithubAccount, pages: int = 5) -> list[dict[str, Any]]:
+    """Every repository the token of ``a`` can see: its own, collaborations and its organisations."""
+    token = decrypt_secret(a.token_enc)
+    out: list[dict[str, Any]] = []
+    for page in range(1, pages + 1):
+        items, _ = await call("GET", "/user/repos", token, params={
+            "per_page": 100, "page": page, "sort": "pushed",
+            "affiliation": "owner,collaborator,organization_member"})
+        out += [_remote_item(r, a.id) for r in items or [] if r.get("full_name")]
+        if len(items or []) < 100:
+            break
+    return out
+
+
 async def remote_repos(db: AsyncSession, account: str | None = None, query: str | None = None) -> list[dict[str, Any]]:
     accounts = [await get_account(db, account)] if account else await list_accounts(db)
     if not accounts:
@@ -208,27 +238,119 @@ async def remote_repos(db: AsyncSession, account: str | None = None, query: str 
     seen: set[str] = set()
     out: list[dict[str, Any]] = []
     for a in accounts:
-        token = decrypt_secret(a.token_enc)
-        for page in range(1, 6):
-            items, _ = await call("GET", "/user/repos", token, params={
-                "per_page": 100, "page": page, "sort": "pushed",
-                "affiliation": "owner,collaborator,organization_member"})
-            for r in items or []:
-                fn = r.get("full_name") or ""
-                if fn.lower() in seen:
-                    continue
-                seen.add(fn.lower())
-                out.append({"full_name": fn, "private": bool(r.get("private")),
-                            "default_branch": r.get("default_branch"), "description": r.get("description") or "",
-                            "pushed_at": r.get("pushed_at"), "html_url": r.get("html_url"),
-                            "archived": bool(r.get("archived")), "account_id": a.id,
-                            "in_library": fn.lower() in known})
-            if len(items or []) < 100:
-                break
+        for r in await _fetch(a):
+            if r["full_name"].lower() in seen:
+                continue
+            seen.add(r["full_name"].lower())
+            out.append({**r, "in_library": r["full_name"].lower() in known})
     if query:
         q = query.lower()
         out = [r for r in out if q in r["full_name"].lower() or q in r["description"].lower()]
     return out
+
+
+# ------------------------------------------------------------------ automatic sync (v0.31.0)
+def _when(raw: str | None) -> datetime | None:
+    if not raw:
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _apply(r: Repo, info: dict[str, Any], now: datetime) -> None:
+    """What GitHub says about a repository; kind, rights and notes are Stackpilot's own and stay."""
+    r.description, r.private = info.get("description") or "", bool(info.get("private"))
+    r.default_branch = info.get("default_branch") or r.default_branch or "main"
+    r.html_url = info.get("html_url") or r.html_url
+    r.archived = bool(info.get("archived"))
+    r.pushed_at = _when(info.get("pushed_at")) or r.pushed_at
+    r.seen_at, r.missing = now, False
+
+
+async def sync(db: AsyncSession, account: str | None = None, *, scheduled: bool = False) -> dict[str, Any]:
+    """Add every repository of the connected GitHub accounts to the library and refresh what is known.
+
+    New repositories come in as ``product`` without customers: nothing can be deployed until they are linked.
+    ``scheduled`` skips accounts with automatic sync turned off. A repository whose token(s) all synced fine
+    but no longer see it is marked missing."""
+    every = await list_accounts(db)
+    known_accounts = {x.id for x in every}
+    accounts = [await get_account(db, account)] if account else every
+    if scheduled:
+        accounts = [a for a in accounts if a.auto_sync is not False]
+    now = datetime.now(UTC)
+    with tenancy.unrestricted():
+        existing = {r.full_name.lower(): r for r in (await db.execute(select(Repo))).scalars()}
+    seen: set[str] = set()
+    ok: set[str] = set()
+    added: list[str] = []
+    back: list[str] = []
+    per_account: list[dict[str, Any]] = []
+    for a in accounts:
+        try:
+            items = await _fetch(a, SYNC_MAX_PAGES)
+        except (GitHubError, httpx.HTTPError) as e:
+            a.sync_error, a.synced_at = str(e) or e.__class__.__name__, now
+            per_account.append({"account": a.name, "error": a.sync_error})
+            continue
+        ok.add(a.id)
+        for info in items:
+            key = info["full_name"].lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            r = existing.get(key)
+            if r is None:
+                r = Repo(full_name=info["full_name"], account_id=a.id, kind="product", source="sync",
+                         created_by="github-sync", access=[])
+                with tenancy.unrestricted():
+                    db.add(r)
+                existing[key] = r
+                added.append(r.full_name)
+            else:
+                if r.missing:
+                    back.append(r.full_name)
+                if r.account_id is None or r.account_id not in known_accounts:
+                    r.account_id = a.id
+            _apply(r, info, now)
+        a.synced_at, a.sync_error, a.repo_count = now, None, len(items)
+        per_account.append({"account": a.name, "repositories": len(items)})
+    missing = []
+    for key, r in existing.items():
+        if r.account_id in ok and key not in seen and not r.missing:
+            r.missing = True
+            missing.append(r.full_name)
+    await db.flush()
+    return {"synced_at": now.isoformat(), "accounts": per_account, "added": sorted(added),
+            "missing": sorted(missing), "back": sorted(back), "total": len(existing)}
+
+
+async def sync_status(db: AsyncSession) -> dict[str, Any]:
+    accounts = await list_accounts(db)
+    last = max((a.synced_at for a in accounts if a.synced_at), default=None)
+    return {"interval_minutes": SYNC_MINUTES, "last_sync": last.isoformat() if last else None,
+            "accounts": [{"id": a.id, "name": a.name, "auto_sync": a.auto_sync is not False,
+                          "synced_at": a.synced_at.isoformat() if a.synced_at else None, "sync_error": a.sync_error,
+                          "repo_count": a.repo_count} for a in accounts]}
+
+
+async def sync_job() -> None:
+    """The scheduler's periodic sync."""
+    from mmn.db import sessionmaker
+
+    async with sessionmaker()() as db:
+        if not await list_accounts(db):
+            await db.commit()
+            return
+        res = await sync(db, scheduled=True)
+        await db.commit()
+    if res["added"] or res["missing"]:
+        import logging
+
+        logging.getLogger("mmn.github").info("GitHub sync: %d new, %d missing", len(res["added"]), len(res["missing"]))
 
 
 # ------------------------------------------------------------------ library
@@ -270,6 +392,9 @@ def repo_out(r: Repo, deployments: int = 0, names: dict[str, str] | None = None)
             "owner_customer_id": r.owner_customer_id, "owner_customer": names.get(r.owner_customer_id or ""),
             "description": r.description, "private": r.private, "default_branch": r.default_branch,
             "html_url": r.html_url or f"https://github.com/{r.full_name}", "notes": r.notes,
+            "source": r.source or "manual", "archived": bool(r.archived), "missing": bool(r.missing),
+            "pushed_at": r.pushed_at.isoformat() if r.pushed_at else None,
+            "seen_at": r.seen_at.isoformat() if r.seen_at else None,
             "access": [{"customer_id": a.customer_id, "customer": names.get(a.customer_id), "can_deploy": a.can_deploy,
                         "ai_read": a.ai_read} for a in access],
             "deployments": deployments, "created_by": r.created_by, "created_at": r.created_at.isoformat()}
@@ -341,11 +466,10 @@ async def import_repos(db: AsyncSession, body: ImportIn, user: str | None = None
         with tenancy.unrestricted():
             r = (await db.execute(select(Repo).where(Repo.full_name.ilike(fn)))).scalars().first()
         if r is None:
-            r = Repo(full_name=info["full_name"], created_by=user, access=[])
+            r = Repo(full_name=info["full_name"], created_by=user, source="import", access=[])
             db.add(r)
         r.account_id = info["account_id"]
-        r.description, r.private = info["description"], info["private"]
-        r.default_branch, r.html_url = info["default_branch"] or "main", info["html_url"]
+        _apply(r, info, datetime.now(UTC))
         r.kind, r.owner_customer_id, r.notes = body.kind, body.owner_customer_id, body.notes
         _set_access(r, body.customers)
         out.append(r)
@@ -376,7 +500,8 @@ async def create_repo(db: AsyncSession, body: CreateIn, user: str | None = None)
             pass  # the repository exists; the test branch can be made later
     r = Repo(full_name=fn, account_id=a.id, kind=body.kind, owner_customer_id=body.owner_customer_id,
              description=body.description, private=bool(data.get("private", body.private)), default_branch=default,
-             html_url=data.get("html_url"), notes=body.notes, created_by=user, access=[])
+             html_url=data.get("html_url"), notes=body.notes, created_by=user, source="create",
+             seen_at=datetime.now(UTC), access=[])
     _set_access(r, body.customers)
     db.add(r)
     await db.flush()
@@ -413,15 +538,17 @@ async def link(db: AsyncSession, r: Repo, customer_id: str, *, can_deploy: bool 
 
 
 # ------------------------------------------------------------------ rights on deploy
-async def check_deploy(db: AsyncSession, repo: str, customer_id: str | None, *, user: str | None = None) -> None:
+async def check_deploy(db: AsyncSession, repo: str, customer_id: str | None, *, user: str | None = None,
+                       link_customer: bool = False) -> None:
     """May ``repo`` be deployed onto a machine of ``customer_id``? Adds an unknown repository to the library,
-    linked to that customer, so deployments made before v0.27.0 keep working."""
+    linked to that customer, so deployments made before v0.27.0 keep working. With ``link_customer`` a
+    library repository that is not linked to that customer yet is linked (may deploy) on the spot."""
     with tenancy.unrestricted():
         r = (await db.execute(select(Repo).where(Repo.full_name.ilike(repo)))).scalars().first()
     if r is None:
         if customer_id is None:
             return
-        r = Repo(full_name=repo, kind="product", created_by=user,
+        r = Repo(full_name=repo, kind="product", created_by=user, source="deploy",
                  access=[RepoAccess(customer_id=customer_id, can_deploy=True)])
         with tenancy.unrestricted():
             db.add(r)
@@ -432,5 +559,12 @@ async def check_deploy(db: AsyncSession, repo: str, customer_id: str | None, *, 
     if r.kind == "customer" and r.owner_customer_id and r.owner_customer_id != customer_id:
         raise GitHubError(f"{r.full_name} is a repository of another customer and cannot be deployed here")
     a = next((x for x in r.access if x.customer_id == customer_id), None)
+    if link_customer and (a is None or not a.can_deploy):
+        if a is None:
+            r.access.append(RepoAccess(customer_id=customer_id, can_deploy=True))
+        else:
+            a.can_deploy = True
+        await db.flush()
+        return
     if a is None or not a.can_deploy:
         raise GitHubError(f"{r.full_name} is not released for this customer: link it in Software → Repositories")
