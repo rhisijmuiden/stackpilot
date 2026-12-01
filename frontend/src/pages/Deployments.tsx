@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, GitBranch, Pencil, Play, Plus, Rocket, Trash2, Undo2, Wand2, Webhook, XCircle } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/CopyButton";
 import { JobView } from "@/components/jobs";
@@ -22,12 +22,14 @@ export interface DeployForm {
   name: string; repo: string; channel: "prod" | "test"; branch_prod: string; branch_test: string;
   target: "container" | "server"; node_id: string; vmid: number; path: string; preset: DeployPreset; setup_cmd: string; deploy_cmd: string;
   service: string; env: string | null; auto_deploy: "off" | "webhook" | "poll"; snapshot: boolean; rollback: boolean; mail_to: string[];
+  link_customer: boolean;
 }
 
 export const deployDefaults = (d?: Deployment | null): DeployForm => ({
   name: d?.name ?? "", repo: d?.repo ?? "", channel: d?.channel ?? "prod", branch_prod: d?.branch_prod ?? "main", branch_test: d?.branch_test ?? "test",
   target: d?.target ?? "container", node_id: d?.node_id ?? "", vmid: d?.vmid ?? 0, path: d?.path ?? "", preset: d?.preset ?? "script", setup_cmd: d?.setup_cmd ?? "", deploy_cmd: d?.deploy_cmd ?? "bash ./deploy/install.sh",
   service: d?.service ?? "", env: d ? null : "", auto_deploy: d?.auto_deploy ?? "off", snapshot: d?.snapshot ?? true, rollback: d?.rollback ?? true, mail_to: d?.mail_to ?? [],
+  link_customer: false,
 });
 
 export function deployBody(f: DeployForm) {
@@ -208,7 +210,11 @@ export function DeploymentsPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["deployments"], queryFn: () => get<Deployment[]>("api/deployments"), refetchInterval: 30_000 });
   const gh = useGithub();
-  const [edit, setEdit] = useState<Deployment | "new" | null>(null);
+  const [params, setParams] = useSearchParams();
+  // Opened from the software library with ?repo=owner/name: start a new deployment of that repository.
+  const preset = params.get("repo");
+  const [edit, setEdit] = useState<Deployment | "new" | null>(preset && admin ? "new" : null);
+  const close = () => { setEdit(null); if (preset) setParams({}, { replace: true }); };
   const runNow = useMutation({
     mutationFn: (d: Deployment) => post<DeploymentRun>(`api/deployments/${d.id}/run`, {}),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["deployments"] }); toast.success(t("dep.started")); },
@@ -250,16 +256,23 @@ export function DeploymentsPage() {
           )}
         </Card>
       </div>
-      {edit && <DeploymentDialog dep={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
+      {edit && <DeploymentDialog dep={edit === "new" ? null : edit} repo={edit === "new" ? preset : null} onClose={close} />}
     </div>
   );
 }
 
-function DeploymentDialog({ dep, onClose }: { dep: Deployment | null; onClose: () => void }) {
+function DeploymentDialog({ dep, repo, onClose }: { dep: Deployment | null; repo?: string | null; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const nav = useNavigate();
-  const [f, setF] = useState<DeployForm>(() => deployDefaults(dep));
+  const [f, setF] = useState<DeployForm>(() => {
+    const base = { ...deployDefaults(dep), link_customer: !dep };
+    if (!dep && repo) {
+      const short = repo.split("/")[1] ?? repo;
+      return { ...base, repo, name: short, path: `/opt/${short}` };
+    }
+    return base;
+  });
   const set = (p: Partial<DeployForm>) => setF((o) => ({ ...o, ...p }));
   const cts = useQuery({ queryKey: ["guests", "lxc-pick"], queryFn: () => get<Guest[]>("api/guests"), staleTime: 30_000 });
   const lxcs = (cts.data ?? []).filter((g) => g.type === "lxc").sort((a, b) => a.vmid - b.vmid);
@@ -295,6 +308,7 @@ function DeploymentDialog({ dep, onClose }: { dep: Deployment | null; onClose: (
           </Field>
         )}
         <Alert tone="info">{t("dep.rights_hint")} <Link to="/repos" className="font-semibold underline">{t("nav.repos")}</Link></Alert>
+        <Checkbox checked={f.link_customer} onCheckedChange={(v) => set({ link_customer: v })} label={t("dep.link_customer")} description={t("dep.link_customer_hint")} />
         <DeployFields f={f} set={set} editing={!!dep} />
       </div>
     </Dialog>

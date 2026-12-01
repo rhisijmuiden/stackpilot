@@ -968,6 +968,7 @@ export interface GithubAccount {
   id: string; name: string; login: string | null; token_kind: "fine_grained" | "classic"; scopes: string[];
   expires_at: string | null; expires_in_days: number | null; expiring: boolean; status: "ok" | "error";
   last_error: string | null; checked_at: string | null; created_at: string;
+  auto_sync?: boolean; synced_at?: string | null; sync_error?: string | null; repo_count?: number | null;
 }
 export interface GithubStatus { configured: boolean; login: string | null; checked_at: string | null; accounts?: GithubAccount[] }
 export interface GithubRepo { full_name: string; private: boolean; default_branch: string; description: string; pushed_at: string | null; html_url: string; archived: boolean; account_id?: string; in_library?: boolean }
@@ -977,7 +978,13 @@ export interface LibraryRepo {
   id: string; full_name: string; account_id: string | null; kind: RepoKind; owner_customer_id: string | null;
   owner_customer: string | null; description: string; private: boolean; default_branch: string; html_url: string;
   notes: string; access: RepoAccess[]; deployments: number; created_by: string | null; created_at: string;
+  source?: "sync" | "import" | "create" | "deploy" | "manual"; archived?: boolean; missing?: boolean; pushed_at?: string | null; seen_at?: string | null;
 }
+export interface RepoSyncStatus {
+  interval_minutes: number; last_sync: string | null;
+  accounts: { id: string; name: string; auto_sync?: boolean; synced_at?: string | null; sync_error?: string | null; repo_count?: number | null }[];
+}
+export interface RepoSyncResult { synced_at: string; added: string[]; missing: string[]; back: string[]; total: number; accounts: { account: string; repositories?: number; error?: string }[] }
 export type DeployPreset = "script" | "python" | "node" | "static" | "custom";
 
 export interface Deployment {

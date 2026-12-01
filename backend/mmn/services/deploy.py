@@ -161,6 +161,8 @@ class DeploymentIn(BaseModel):
     snapshot: bool = True
     rollback: bool = True
     mail_to: list[str] = Field(default_factory=list, max_length=10)
+    # v0.31.0: link the repository to the target's customer when it is not released there yet
+    link_customer: bool = False
 
     @field_validator("branch_prod", "branch_test")
     @classmethod
@@ -259,7 +261,8 @@ async def save_deployment(db: AsyncSession, body: DeploymentIn, d: Deployment | 
         raise NodeError("give a deploy command (or at least a service to restart)")
     node = await nodes.get_node(db, body.node_id)
     try:
-        await github_library.check_deploy(db, body.repo, node.environment_id, user=user)
+        await github_library.check_deploy(db, body.repo, node.environment_id, user=user,
+                                         link_customer=body.link_customer)
     except GitHubError as e:
         raise NodeError(str(e)) from e
     if d is None:

@@ -257,14 +257,19 @@ async def test_http_check_incident_alert_and_sla(admin_client, web):
             UptimeIncident.check_id == chk["id"]))).scalar_one()
         inc.started_at = datetime.now(UTC) - timedelta(hours=5)
         inc.ended_at = inc.started_at + timedelta(minutes=30)
+        # The month of the outage: early on the 1st it still falls in the previous month.
+        from mmn.services import reports
+
+        period = reports.current_period(inc.started_at, await reports.timezone(db))
         await db.commit()
-    s = (await c.get("/api/uptime/sla", params={"customer_id": cust["id"]})).json()
+    s = (await c.get("/api/uptime/sla", params={"customer_id": cust["id"], "period": period})).json()
     one = s["customers"][0]
     assert one["met"] is False and one["checks"][0]["incidents"] == 1
     assert 97 < one["availability"] < 99.99 and one["downtime_minutes"] >= 29
     assert one["incidents"] and one["settings"]["target_pct"] == 99.999
-    al = await _alerts(c, customer_id=cust["id"])
-    assert al and "SLA" in al[0]["message"]
+    if period == s["current"]:  # the breach alert looks at this month only
+        al = await _alerts(c, customer_id=cust["id"])
+        assert al and "SLA" in al[0]["message"]
 
     # The monthly report shows the SLA (HTML and PDF).
     rep = (await c.post(f"/api/customers/{cust['id']}/reports", json={"period": s["period"]})).json()

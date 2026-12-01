@@ -263,8 +263,9 @@ Network: `get_bridge_map` (which guests are on which bridge/VLAN), `get_node_net
 dry_run=false plus `confirm`, saves a backup and rolls back automatically on failure
 (`list_config_backups`, `restore_config_backup`). Cluster: `get_ha_status`, `set_ha_resource`,
 replication, Proxmox backup jobs and storage. Monitoring: `get_monitoring`, `get_node_metrics`,
-`list_alerts`, `get_disk_smart`. Software: `list_software_repos` (the library: which repository may go to
-which customer), `create_github_repo`, `link_repo_to_customer`, `list_github_repos`; deployments into
+`list_alerts`, `get_disk_smart`. Software: `list_software_repos` (the library: every GitHub repository,
+synced automatically, and which may go to which customer), `sync_github_repos`, `create_github_repo`,
+`link_repo_to_customer`, `list_github_repos`; deployments into
 containers or onto Linux servers: `list_deployments`, `save_deployment`, `run_deployment`.
 
 Backups per customer: `list_backup_coverage` (every guest, server and workstation with its last backup,
@@ -2603,20 +2604,41 @@ async def list_github_repos(query: str | None = None, account: str | None = None
 
 
 @tool("read", RO)
-async def list_software_repos(customer: str | None = None) -> list[dict]:
-    """The software library: repositories with their kind (product: own software for several
-    customers; customer: made for one customer; tooling), the owning customer, which customers may
-    deploy it (can_deploy) or let the AI read it (ai_read), and how many deployments use it. A token
-    tied to customers only sees the repositories linked to them. `customer` filters on one customer."""
+async def list_software_repos(customer: str | None = None, unlinked: bool = False) -> list[dict]:
+    """The software library: every repository of the connected GitHub accounts (synced automatically)
+    with its kind (product: own software for several customers; customer: made for one customer;
+    tooling), the owning customer, which customers may deploy it (can_deploy) or let the AI read it
+    (ai_read), how many deployments use it, and archived/missing (gone from GitHub). A token tied to
+    customers only sees the repositories linked to them. `customer` filters on one customer;
+    `unlinked` shows only repositories not linked to any customer yet."""
     from mmn.services import github_library
 
     async with sessionmaker()() as db:
         items = await github_library.library(db)
+    if unlinked:
+        items = [r for r in items if not r["access"] and not r["owner_customer_id"]]
     if customer:
         e = await _customer_env(customer)
         items = [r for r in items if r["owner_customer_id"] == e.id or any(a["customer_id"] == e.id
                                                                            for a in r["access"])]
     return _jsonable(items)
+
+
+@tool("deploy", WRITE, all_customers=True)
+async def sync_github_repos(account: str | None = None) -> dict:
+    """Fetch every repository of the connected GitHub accounts into the software library now (this
+    also runs automatically every 15 minutes). New repositories are not linked to any customer;
+    link them with link_repo_to_customer. Returns what was added, what is missing on GitHub now and
+    what came back. `account` limits it to one GitHub token."""
+    from mmn.services import github_library as gl
+
+    async with sessionmaker()() as db:
+        try:
+            res = await gl.sync(db, account)
+            await db.commit()
+        except Exception as e:
+            raise ToolDenied(str(e)) from e
+    return _jsonable(res)
 
 
 @tool("deploy", WRITE, all_customers=True)
@@ -2678,10 +2700,12 @@ async def link_repo_to_customer(repo: str, customer: str, can_deploy: bool = Tru
 async def save_deployment(name: str, repo: str, node: str, deploy_cmd: str, guest: str | None = None,
                           channel: str = "prod", branch_prod: str = "main", branch_test: str = "test",
                           path: str | None = None, setup_cmd: str = "", service: str | None = None,
-                          auto_deploy: str = "off", snapshot: bool = True, rollback: bool = True) -> dict:
+                          auto_deploy: str = "off", snapshot: bool = True, rollback: bool = True,
+                          link_customer: bool = False) -> dict:
     """Create or change a deployment: GitHub `repo` (owner/name) into container `guest` on Proxmox
     node `node`, or, without `guest`, straight onto Linux server `node` (no snapshot there). The
-    repository must be released for that customer in the software library (link_repo_to_customer).
+    repository must be released for that customer in the software library (link_repo_to_customer),
+    or pass link_customer=true to link it to the target's customer in the same step.
     channel prod uses branch_prod, test uses branch_test. deploy_cmd runs in the checkout (path,
     default /opt/<name>) on every deploy, setup_cmd only on the first. service is restarted after.
     auto_deploy: off, webhook (GitHub push) or poll (checks every 5 minutes)."""
@@ -2702,7 +2726,8 @@ async def save_deployment(name: str, repo: str, node: str, deploy_cmd: str, gues
         body = deploy.DeploymentIn(name=name, repo=repo, channel=channel, branch_prod=branch_prod,
                                    branch_test=branch_test, target=target, node_id=n.id, vmid=vmid, path=path,
                                    preset="custom", setup_cmd=setup_cmd, deploy_cmd=deploy_cmd, service=service,
-                                   auto_deploy=auto_deploy, snapshot=snapshot, rollback=rollback)
+                                   auto_deploy=auto_deploy, snapshot=snapshot, rollback=rollback,
+                                   link_customer=link_customer)
     except ValueError as e:
         raise ToolDenied(str(e)) from e
     async with sessionmaker()() as db:

@@ -1975,7 +1975,9 @@
     "server": "Server",
     "server_hint": "Een Linux-server met de Stackpilot-agent. De code komt in de map hieronder, als root.",
     "server_no_snapshot": "Een server heeft geen snapshots: een mislukte uitrol wordt niet automatisch teruggedraaid. Test eerst op het testkanaal.",
-    "rights_hint": "Alleen repositories die zijn vrijgegeven voor de klant van deze container of server kunnen worden uitgerold. Dat beheer je onder"
+    "rights_hint": "Alleen repositories die zijn vrijgegeven voor de klant van deze container of server kunnen worden uitgerold. Dat beheer je onder",
+    "link_customer": "Koppel de repository aan deze klant als dat nog niet zo is",
+    "link_customer_hint": "Geeft de repository vrij voor de klant van de gekozen container of server (mag uitrollen), zodat je dat niet eerst bij Repositories hoeft te doen."
   },
   "srv": {
     "title": "Servers",
@@ -6378,7 +6380,7 @@
     "search": "Repositories zoeken…",
     "empty": "Nog geen repositories in de bibliotheek",
     "none_match": "Geen repositories gevonden",
-    "empty_hint": "Voeg repositories toe vanaf GitHub of maak een nieuwe. Repositories die je al eerder uitrolde, staan er vanzelf in.",
+    "empty_hint": "Koppel een GitHub-token: alle repositories die het token ziet komen hier automatisch in. Repositories die je eerder uitrolde worden ook toegevoegd.",
     "repository": "Repository",
     "kind": "Soort",
     "customers": "Klanten",
@@ -6435,7 +6437,19 @@
     "gitignore": ".gitignore",
     "gitignore_none": "Geen",
     "created": "{{name}} aangemaakt",
-    "linked": "Gekoppeld"
+    "linked": "Gekoppeld",
+    "sync_now": "Nu synchroniseren",
+    "sync_done": "Gesynchroniseerd: {{added}} nieuw, {{total}} in de bibliotheek",
+    "sync_auto": "Alle repositories van je GitHub-accounts worden automatisch toegevoegd, elke {{minutes}} minuten en meteen nadat je een token toevoegt.",
+    "sync_last": "Laatst gesynchroniseerd {{when}}",
+    "sync_never": "Nog niet gesynchroniseerd",
+    "sync_failed": "Synchroniseren mislukt",
+    "sync_count_one": "{{count}} repository",
+    "sync_count_other": "{{count}} repositories",
+    "unlinked": "Nog niet gekoppeld",
+    "archived": "Gearchiveerd",
+    "missing": "Weg van GitHub",
+    "deploy": "Uitrollen"
   },
   "work": {
     "title": "Lopende taken",

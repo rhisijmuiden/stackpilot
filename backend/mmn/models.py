@@ -551,6 +551,11 @@ class GithubAccount(Base):
     status: Mapped[str] = mapped_column(String(16), default="ok")  # ok | error
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # v0.31.0: every repository the token can see is added to the library automatically
+    auto_sync: Mapped[bool] = mapped_column(Boolean, default=True)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    sync_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    repo_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -571,6 +576,12 @@ class Repo(Base):
     default_branch: Mapped[str] = mapped_column(String(100), default="main")
     html_url: Mapped[str | None] = mapped_column(String(300), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")
+    # v0.31.0: how it came in (sync | import | create | deploy | manual) and what GitHub last said about it
+    source: Mapped[str] = mapped_column(String(16), default="manual")
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    missing: Mapped[bool] = mapped_column(Boolean, default=False)  # no longer visible to its token
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

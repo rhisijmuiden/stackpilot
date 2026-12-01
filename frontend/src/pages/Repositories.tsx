@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Download, ExternalLink, FolderGit2, Lock, Pencil, Plus, Rocket, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Archive, Bot, CircleAlert, Download, ExternalLink, FolderGit2, Lock, Pencil, Plus, RefreshCw, Rocket, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useCustomers } from "@/components/customers";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,8 @@ import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/m
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { del, errorMessage, get, post, put } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import type { CustomerSummary, GithubAccount, GithubRepo, LibraryRepo, RepoAccess, RepoKind } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import type { CustomerSummary, GithubAccount, GithubRepo, LibraryRepo, RepoAccess, RepoKind, RepoSyncResult, RepoSyncStatus } from "@/lib/types";
+import { cn, timeAgo } from "@/lib/utils";
 import { GithubConnect } from "./Deployments";
 
 const KIND_TONE: Record<RepoKind, "accent" | "info" | "neutral"> = { product: "accent", customer: "info", tooling: "neutral" };
@@ -24,7 +24,7 @@ const useLibrary = () => useQuery({ queryKey: ["repos"], queryFn: () => get<Libr
 
 function useRefresh() {
   const qc = useQueryClient();
-  return () => { for (const k of ["repos", "gh-remote", "customer"]) qc.invalidateQueries({ queryKey: [k] }); };
+  return () => { for (const k of ["repos", "gh-remote", "customer", "repo-sync"]) qc.invalidateQueries({ queryKey: [k] }); };
 }
 
 export function KindBadge({ kind }: { kind: RepoKind }) {
@@ -37,11 +37,12 @@ export function RepositoriesPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const admin = user?.role === "admin";
+  const nav = useNavigate();
   const lib = useLibrary();
   const customers = useCustomers();
   const accounts = useQuery({ queryKey: ["github", "accounts"], queryFn: () => get<GithubAccount[]>("api/github/accounts"), enabled: admin });
   const [view, setView] = useState<"list" | "matrix">("list");
-  const [kind, setKind] = useState<"all" | RepoKind>("all");
+  const [kind, setKind] = useState<"all" | "unlinked" | RepoKind>("all");
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<null | "import" | "create" | { access: LibraryRepo } | { edit: LibraryRepo }>(null);
   const refresh = useRefresh();
@@ -50,18 +51,26 @@ export function RepositoriesPage() {
     onSuccess: () => { refresh(); toast.success(t("repo.removed")); },
     onError: (e) => toast.error(errorMessage(e, t)),
   });
-  const rows = useMemo(() => (lib.data ?? []).filter((r) => (kind === "all" || r.kind === kind)
+  const unlinked = (r: LibraryRepo) => !r.access.length && !r.owner_customer_id;
+  const sync = useMutation({
+    mutationFn: () => post<RepoSyncResult>("api/repos/sync", {}),
+    onSuccess: (r) => { refresh(); toast.success(t("repo.sync_done", { added: r.added.length, total: r.total })); },
+    onError: (e) => toast.error(errorMessage(e, t)),
+  });
+  const rows = useMemo(() => (lib.data ?? []).filter((r) => (kind === "all" || (kind === "unlinked" ? !r.access.length && !r.owner_customer_id : r.kind === kind))
     && (!q || r.full_name.toLowerCase().includes(q.toLowerCase()) || r.description.toLowerCase().includes(q.toLowerCase()))), [lib.data, kind, q]);
   const connected = (accounts.data?.length ?? 0) > 0;
   return (
     <div>
       <PageHeader title={t("repo.title")} description={t("repo.desc")}
         actions={admin && <>
+          <Button onClick={() => sync.mutate()} loading={sync.isPending} disabled={!connected}><RefreshCw /> {t("repo.sync_now")}</Button>
           <Button onClick={() => setDialog("import")} disabled={!connected}><Download /> {t("repo.import")}</Button>
           <Button variant="primary" onClick={() => setDialog("create")} disabled={!connected}><Plus /> {t("repo.create")}</Button>
         </>} />
       <div className="space-y-5">
         {admin && <GithubConnect compact />}
+        {admin && connected && <SyncBar accounts={accounts.data ?? []} />}
         <div className="grid gap-3 sm:grid-cols-3">
           {(["product", "customer", "tooling"] as RepoKind[]).map((k) => (
             <div key={k} className="rounded-lg border border-line bg-raised p-3.5 shadow-card">
@@ -72,7 +81,7 @@ export function RepositoriesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Segmented value={view} onChange={setView} options={[{ value: "list", label: t("repo.view_list") }, { value: "matrix", label: t("repo.view_matrix") }]} />
-          <Segmented value={kind} onChange={setKind} options={[{ value: "all", label: t("repo.all") }, { value: "product", label: t("repo.kind_product") }, { value: "customer", label: t("repo.kind_customer") }, { value: "tooling", label: t("repo.kind_tooling") }]} />
+          <Segmented value={kind} onChange={setKind} options={[{ value: "all", label: t("repo.all") }, { value: "product", label: t("repo.kind_product") }, { value: "customer", label: t("repo.kind_customer") }, { value: "tooling", label: t("repo.kind_tooling") }, { value: "unlinked", label: `${t("repo.unlinked")} (${(lib.data ?? []).filter(unlinked).length})` }]} />
           <div className="relative ml-auto w-full sm:w-64">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("repo.search")} className="pl-8" />
@@ -92,6 +101,8 @@ export function RepositoriesPage() {
                         <a href={r.html_url} target="_blank" rel="noreferrer" className="mono text-sm font-semibold hover:underline">{r.full_name}</a>
                         {r.private && <Lock className="size-3.5 text-muted" aria-label={t("repo.private")} />}
                         <ExternalLink className="size-3 text-muted" />
+                        {r.archived && <Badge tone="neutral"><Archive className="size-3" /> {t("repo.archived")}</Badge>}
+                        {r.missing && <Badge tone="warning"><CircleAlert className="size-3" /> {t("repo.missing")}</Badge>}
                       </div>
                       {r.description && <div className="max-w-md truncate text-xs text-muted">{r.description}</div>}
                     </Td>
@@ -104,6 +115,7 @@ export function RepositoriesPage() {
                     <Td className="text-sm">{r.deployments ? <Link to="/deployments" className="inline-flex items-center gap-1 hover:underline"><Rocket className="size-3.5" /> {r.deployments}</Link> : <span className="text-muted">–</span>}</Td>
                     <Td className="whitespace-nowrap text-right">
                       {admin && <>
+                        {!r.missing && !r.archived && <Button size="sm" onClick={() => nav(`/deployments?repo=${encodeURIComponent(r.full_name)}`)}><Rocket /> {t("repo.deploy")}</Button>}
                         <Button size="sm" onClick={() => setDialog({ access: r })}><ShieldCheck /> {t("repo.rights")}</Button>
                         <Button size="icon" variant="ghost" aria-label={t("common.edit")} onClick={() => setDialog({ edit: r })}><Pencil /></Button>
                         <Button size="icon" variant="ghost" aria-label={t("repo.remove")} onClick={() => { if (window.confirm(t("repo.remove_confirm", { name: r.full_name }))) remove.mutate(r); }}><Trash2 /></Button>
@@ -121,6 +133,37 @@ export function RepositoriesPage() {
       {dialog === "create" && <CreateDialog accounts={accounts.data ?? []} onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === "object" && "access" in dialog && <AccessDialog repo={dialog.access} onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === "object" && "edit" in dialog && <EditDialog repo={dialog.edit} onClose={() => setDialog(null)} />}
+    </div>
+  );
+}
+
+/** Every repository of the connected GitHub accounts comes in by itself; this shows when and lets you turn it off per token. */
+function SyncBar({ accounts }: { accounts: GithubAccount[] }) {
+  const { t, i18n } = useTranslation();
+  const refresh = useRefresh();
+  const st = useQuery({ queryKey: ["repo-sync"], queryFn: () => get<RepoSyncStatus>("api/repos/sync"), refetchInterval: 60_000 });
+  const toggle = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => put<GithubAccount>(`api/github/accounts/${id}`, { auto_sync: on }),
+    onSuccess: refresh,
+    onError: (e) => toast.error(errorMessage(e, t)),
+  });
+  const rows = st.data?.accounts ?? accounts.map((a) => ({ id: a.id, name: a.name, auto_sync: a.auto_sync, synced_at: a.synced_at, sync_error: a.sync_error, repo_count: a.repo_count }));
+  return (
+    <div className="rounded-lg border border-line bg-raised px-4 py-3 shadow-card">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <RefreshCw className="size-4 text-accent-text" />
+        <span>{t("repo.sync_auto", { minutes: st.data?.interval_minutes ?? 15 })}</span>
+        <span className="text-muted">{st.data?.last_sync ? t("repo.sync_last", { when: timeAgo(st.data.last_sync, i18n.language) }) : t("repo.sync_never")}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-6 gap-y-2">
+        {rows.map((a) => (
+          <div key={a.id} className="flex items-center gap-2 text-xs">
+            <Switch checked={a.auto_sync !== false} disabled={toggle.isPending} onCheckedChange={(v) => toggle.mutate({ id: a.id, on: v })} label={<span className="font-semibold">{a.name}</span>} />
+            {a.sync_error ? <span className="text-offline" title={a.sync_error}>{t("repo.sync_failed")}</span>
+              : a.repo_count != null && <span className="text-muted">{t("repo.sync_count", { count: a.repo_count })}</span>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
