@@ -26,7 +26,7 @@ Elke tool heeft een risiconiveau:
 
 ![Beleid](../assets/images/policies.png)
 
-Open **Instellingen → Beleid & guardrails**. Kies per risiconiveau, en per losse tool, **Uitvoeren**, **Vraag mij** of
+Open **AI-gateway → Beleid & tools → Beleid & guardrails**. Kies per risiconiveau, en per losse tool, **Uitvoeren**, **Vraag mij** of
 **Blokkeren**:
 
 - **Standaardbeleid**: voor elke klant en elk token.
@@ -48,13 +48,13 @@ Als een aanroep goedkeuring nodig heeft:
 
 1. Wordt hij **niet uitgevoerd**. De AI krijgt als antwoord *wacht op goedkeuring*, met een id.
 2. Krijg je een **mail** en een melding in de app (het getal in de bovenbalk).
-3. Open **Vandaag → Goedkeuringen**. Het verzoek toont de tool, wie het vroeg (welke AI-app of welk token, en welke
+3. Open **AI-gateway → Goedkeuringen**. Het verzoek toont de tool, wie het vroeg (welke AI-app of welk token, en welke
    gebruiker), de klant, het doel, waarom goedkeuring nodig is en de precieze argumenten.
 4. Voeg eventueel een notitie toe (de AI ziet die) en klik op **Goedkeuren en uitvoeren** of **Afwijzen**.
 5. Na goedkeuring voert Stackpilot de aanroep zelf uit, met de rechten van die koppeling. De AI leest de uitkomst.
 
 Verzoeken waar niet op tijd over beslist is, **verlopen** en er gebeurt niets. Hoe lang de AI wacht, wanneer verzoeken
-verlopen en wie mail krijgt, stel je in onder **Instellingen → Beleid & guardrails → Goedkeuringen & meldingen**.
+verlopen en wie mail krijgt, stel je in onder **AI-gateway → Beleid & tools → Beleid & guardrails → Goedkeuringen & meldingen**.
 
 ## De noodstop
 
@@ -64,7 +64,7 @@ Je kunt ook één klant of één token pauzeren.
 ## Zien wat er gebeurd is
 
 - **Commandocentrum**: live AI-activiteit van de afgelopen 24 uur.
-- **Instellingen → Sessies & audit**: AI-aanroepen gegroepeerd in sessies, met elke aanroep, de argumenten, uitkomst en
+- **AI-gateway → Sessies & audit**: AI-aanroepen gegroepeerd in sessies, met elke aanroep, de argumenten, uitkomst en
   duur, en of hij op goedkeuring wachtte of mislukte.
 - **Instellingen → Auditlog**: elke aanmelding, wijziging en actie, van mensen en van AI, met gebruiker of token, doel,
   IP-adres en tijd.

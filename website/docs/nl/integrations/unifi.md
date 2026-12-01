@@ -13,7 +13,7 @@ worden opgeslagen en nooit meer getoond.
 
 ## Een koppeling toevoegen, stap voor stap
 
-1. Open **Koppelingen → UniFi-consoles** (of het tabblad **Netwerk** van de klant) en klik op **Koppeling toevoegen**.
+1. Open **Instellingen → Koppelingen → UniFi-consoles** (of het tabblad **Netwerk** van de klant) en klik op **Koppeling toevoegen**.
 2. Kies de klant en de soort, en plak de API-sleutel.
 3. Kies hoe Stackpilot de console bereikt:
     - **rechtstreeks** (een adres dat Stackpilot kan bereiken);

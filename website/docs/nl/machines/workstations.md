@@ -1,7 +1,7 @@
 # Werkplekken
 
 Pc's en laptops worden door dezelfde agent beheerd als servers. Kies bij het koppelen **Werkplek** (of **Werkplek
-toevoegen** op het tabblad Werkplekken van de klant). Ze verschijnen onder **Omgeving → Werkplekken**.
+toevoegen** op het tabblad Werkplekken van de klant). Ze verschijnen onder **Infrastructuur → Werkplekken**.
 
 ## Inventaris
 

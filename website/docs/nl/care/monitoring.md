@@ -2,7 +2,7 @@
 
 ## Monitoring
 
-**Onderhoud → Monitoring & uptime → Monitoring** bewaart 30 dagen lang één meting per machine per minuut: CPU, geheugen
+**Beheer → Monitoring** bewaart 30 dagen lang één meting per machine per minuut: CPU, geheugen
 en schijf, met trends van 1 uur tot 30 dagen, het gebruik van opslag en de gezondheid en slijtage van fysieke schijven.
 
 **Meldingen** gaan open bij offline machines, hoog CPU-, geheugen-, schijf- of opslaggebruik, falende schijven,

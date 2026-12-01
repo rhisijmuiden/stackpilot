@@ -5,7 +5,7 @@ cluster, zonder dat de Proxmox-API van buitenaf bereikbaar hoeft te zijn.
 
 ## Nodes
 
-**Omgeving → Proxmox → Nodes** toont elke node met status, CPU, geheugen, schijf, guests en beschikbare updates. Per
+**Infrastructuur → Proxmox → Nodes** toont elke node met status, CPU, geheugen, schijf, guests en beschikbare updates. Per
 node:
 
 - **Pakketupdates**: vernieuwen, installeren en herstarten, met een live log.

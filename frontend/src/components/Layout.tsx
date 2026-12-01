@@ -1,153 +1,22 @@
 import * as DM from "@radix-ui/react-dropdown-menu";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Activity,
-  Archive,
-  ArrowUpCircle,
-  Gauge,
-  Layers3,
-  Plug,
-  Bell,
-  Bot,
-  CalendarClock,
-  ChevronDown,
-  DatabaseBackup,
-  Globe,
-  HardDrive,
-  HelpCircle,
-  Info,
-  KeyRound,
-  Layers,
-  LayoutDashboard,
-  ListTodo,
-  LogOut,
-  Mail,
-  Menu,
-  Monitor,
-  Moon,
-  Network,
-  ScrollText,
-  Server,
-  Settings,
-  Sun,
-  User as UserIcon,
-  Users,
-  X,
-  Rocket,
-  FolderGit2,
-  ServerCog,
-  FileSearch,
-  ShieldCheck,
-  Copy,
-  Wifi,
-  DoorClosed,
-  Cable,
-  Building2,
-  Laptop,
-  Boxes,
-  ChevronRight,
-  Hand,
-  History,
-  ShieldHalf,
-  Wrench,
-  Sunrise,
-  Languages,
-  Eye,
-  Search,
-  BookOpenCheck, HeartPulse, Radar, CloudCog, LifeBuoy, BookText, LockKeyhole, Award, Flame, Waypoints, Wallet, CalendarRange,
-} from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { Bell, ChevronDown, ChevronRight, ChevronsLeft, Eye, Info, Languages, ListTodo, LogOut, Menu, Monitor, Moon, Plus, Rows3, Rows4, Search, Sun, User as UserIcon, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { post, get, patch } from "@/lib/api";
-import { applyTheme, localStorageSet, useAuth } from "@/lib/auth";
+import { applyDensity, applyTheme, localStorageGet, localStorageSet, useAuth } from "@/lib/auth";
 import type { SystemInfo } from "@/lib/types";
 import { appUrl, cn } from "@/lib/utils";
 import { InfoDialog } from "./InfoDialog";
 import { CUSTOMER_CSS, CustomerSwitcher, useCustomer, useCustomers } from "./customers";
 import { CommandPalette, type PageEntry } from "./CommandPalette";
+import { locate, useNavCounts, useNavModel, type NavArea, type NavCounts, type NavPage } from "./nav";
+import { Kbd } from "./ui/misc";
 import { useLiveEvents } from "./useLiveEvents";
 import { PausedBanner } from "@/pages/Gateway";
 import i18n from "@/i18n";
 import { toast } from "sonner";
-
-interface Item {
-  to?: string;
-  icon: ReactNode;
-  label: string;
-  soon?: boolean;
-  admin?: boolean;
-  badge?: number;
-  /** A group: the item opens a submenu. */
-  children?: Item[];
-}
-
-const EXACT = new Set(["/", "/proxmox", "/servers", "/customers"]);
-
-function NavItem({ item, onClick, isAdmin, nested }: { item: Item; onClick?: () => void; isAdmin: boolean; nested?: boolean }) {
-  const { t } = useTranslation();
-  const loc = useLocation();
-  const base = cn("group flex items-center gap-3 rounded-md px-3 py-2 text-[14px] font-medium transition-colors [&_svg]:size-[18px]", nested && "py-1.5 text-[13.5px]");
-  const kids = item.children?.filter((i) => !i.admin || isAdmin);
-  const childActive = !!kids?.some((k) => k.to && (EXACT.has(k.to) ? loc.pathname === k.to : loc.pathname === k.to || loc.pathname.startsWith(k.to + "/")));
-  const [open, setOpen] = useState(childActive);
-  useEffect(() => { if (childActive) setOpen(true); }, [childActive]);
-  if (kids) {
-    if (!kids.length) return null;
-    return (
-      <div>
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-          className={cn(base, "w-full cursor-pointer text-left", childActive && !open ? "bg-sunken text-ink" : "text-ink hover:bg-sunken")}>
-          {item.icon}
-          <span className="flex-1 truncate">{item.label}</span>
-          {!open && kids.some((k) => k.badge) && <span className="min-w-5 rounded-full bg-koraal px-1.5 py-px text-center text-[11px] font-bold text-nacht">{kids.reduce((a, k) => a + (k.badge ?? 0), 0)}</span>}
-          <ChevronRight className={cn("!size-4 text-muted transition-transform", open && "rotate-90")} />
-        </button>
-        {open && (
-          <div className="ml-[21px] mt-0.5 space-y-0.5 border-l border-line pl-2">
-            {kids.map((k) => <NavItem key={k.label} item={k} onClick={onClick} isAdmin={isAdmin} nested />)}
-          </div>
-        )}
-      </div>
-    );
-  }
-  if (item.soon || !item.to) {
-    return (
-      <div className={cn(base, "cursor-default text-muted/70")} title={t("nav.soon_hint")}>
-        {item.icon}
-        <span className="flex-1 truncate">{item.label}</span>
-        <span className="rounded-full bg-sunken px-1.5 py-px text-[10px] font-bold uppercase tracking-wide">{t("nav.soon")}</span>
-      </div>
-    );
-  }
-  return (
-    <NavLink
-      to={item.to}
-      end={EXACT.has(item.to)}
-      onClick={onClick}
-      className={({ isActive }) =>
-        cn(base, isActive ? "bg-nacht text-white dark:bg-lucht/15 dark:text-ink [&_svg]:text-koraal" : "text-ink hover:bg-sunken")
-      }
-    >
-      {!nested && item.icon}
-      <span className="flex-1 truncate">{item.label}</span>
-      {!!item.badge && <span className="min-w-5 rounded-full bg-koraal px-1.5 py-px text-center text-[11px] font-bold text-nacht">{item.badge}</span>}
-    </NavLink>
-  );
-}
-
-function Section({ title, items, onNavigate, isAdmin }: { title?: string; items: Item[]; onNavigate?: () => void; isAdmin: boolean }) {
-  const visible = items.filter((i) => (!i.admin || isAdmin) && (!i.children || i.children.some((k) => !k.admin || isAdmin)));
-  if (!visible.length) return null;
-  return (
-    <div className="space-y-0.5">
-      {title ? <div className="px-3 pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted">{title}</div> : <div className="pt-2" />}
-      {visible.map((i) => (
-        <NavItem key={i.label} item={i} onClick={onNavigate} isAdmin={isAdmin} />
-      ))}
-    </div>
-  );
-}
 
 export function Layout() {
   const { t } = useTranslation();
@@ -213,205 +82,49 @@ export function Layout() {
     };
   }, [isAdmin, navigate, t]);
 
-  const pending = useQuery({
-    queryKey: ["approvals-count"],
-    queryFn: () => get<{ pending: number }>("api/gateway/approvals/count"),
-    enabled: isAdmin,
-    refetchInterval: 60_000,
+  const counts = useNavCounts(isAdmin);
+  const { areas, hidden, customer } = useNavModel(isAdmin, counts);
+  const loc = useLocation();
+  const here = locate(areas, loc.pathname);
+  // Pages outside the menu (a detail page, the console) keep the last area open.
+  const [lastArea, setLastArea] = useState<string>(() => localStorageGet("sp.area") || "today");
+  const areaId = here?.area.id ?? lastArea;
+  const area = areas.find((a) => a.id === areaId) ?? areas[0];
+  useEffect(() => {
+    if (!here) return;
+    setLastArea(here.area.id);
+    localStorageSet("sp.area", here.area.id);
+    // Remember the last page per area, so the rail brings you back where you were.
+    const m = readJson<Record<string, string>>("sp.area-pages", {});
+    m[here.area.id] = loc.pathname + loc.search;
+    localStorageSet("sp.area-pages", JSON.stringify(m));
+  }, [here?.area.id, loc.pathname, loc.search]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [panelOpen, setPanelOpen] = useState(() => localStorageGet("sp.panel") !== "closed");
+  const togglePanel = (v?: boolean) => setPanelOpen((cur) => {
+    const next = v ?? !cur;
+    localStorageSet("sp.panel", next ? "open" : "closed");
+    return next;
   });
-
-  const runbookInput = useQuery({
-    queryKey: ["runbook-runs-count"],
-    queryFn: () => get<{ waiting_input: number }>("api/runbooks/runs/count"),
-    refetchInterval: 60_000,
-  });
-
-  const uptimeDown = useQuery({
-    queryKey: ["uptime-checks", "menu"],
-    queryFn: async () => (await get<{ counts: Record<string, number> }>("api/uptime/checks")).counts.down ?? 0,
-    refetchInterval: 60_000,
-  });
-
-  const m365Risk = useQuery({
-    queryKey: ["m365", "menu"],
-    queryFn: async () => {
-      const o = await get<{ totals: { risky?: number; admins_no_mfa?: number } }>("api/m365/overview");
-      return (o.totals.risky ?? 0) + (o.totals.admins_no_mfa ?? 0);
-    },
-    refetchInterval: 120_000,
-  });
-
-  const netsec = useQuery({
-    queryKey: ["netsec", "overview", "menu"],
-    queryFn: () => get<{ certificates: Record<string, number>; firewall: { unacknowledged: number }; vpn: { watched_down: number } }>("api/netsec/overview"),
-    refetchInterval: 120_000,
-  });
-  const certBadge = (netsec.data?.certificates.expired ?? 0) + (netsec.data?.certificates.critical ?? 0);
-
-  const costBadge = useQuery({
-    queryKey: ["costs", "badge"],
-    queryFn: () => get<{ attention: number }>("api/costs/badge"),
-    refetchInterval: 300_000,
-  });
-
-  const changeBadge = useQuery({
-    queryKey: ["changes", "badge"],
-    queryFn: () => get<{ in_progress: number; warnings: number }>("api/changes/badge"),
-    refetchInterval: 300_000,
-  });
-
-  const workBadge = useQuery({
-    queryKey: ["work", "badge"],
-    queryFn: () => get<{ running: number; waiting: number }>("api/work/badge"),
-    refetchInterval: 60_000,
-  });
-
-  const ticketCounts = useQuery({
-    queryKey: ["ticket-counts"],
-    queryFn: () => get<{ needs_reply: number }>("api/tickets/counts"),
-    refetchInterval: 60_000,
-  });
-
-  const sections: { title?: string; items: Item[] }[] = [
-    {
-      title: t("nav.section.today"),
-      items: [
-        { to: "/", icon: <LayoutDashboard />, label: t("nav.command_center") },
-        { to: "/work", icon: <ListTodo />, label: t("nav.work"), badge: ((workBadge.data?.running ?? 0) + (workBadge.data?.waiting ?? 0)) || undefined },
-        { to: "/ai/nightly", icon: <Sunrise />, label: t("nav.nightly") },
-        { to: "/ai/approvals", icon: <Hand />, label: t("nav.approvals"), admin: true, badge: pending.data?.pending },
-        { to: "/tickets", icon: <LifeBuoy />, label: t("nav.tickets"), badge: ticketCounts.data?.needs_reply || undefined },
-      ],
-    },
-    {
-      title: t("nav.section.customer"),
-      items: [
-        ...(customerId ? [{ to: `/customers/${customerId}`, icon: <Building2 />, label: t("nav.customer_overview") }] : []),
-        { to: "/customers", icon: <Users />, label: t("nav.customers_all") },
-      ],
-    },
-    {
-      title: t("nav.section.environment"),
-      items: [
-        {
-          icon: <Boxes />, label: t("nav.section.proxmox"), children: [
-            { to: "/proxmox", icon: <Gauge />, label: t("nav.px_overview") },
-            { to: "/proxmox/nodes", icon: <Server />, label: t("nav.nodes") },
-            { to: "/proxmox/guests", icon: <HardDrive />, label: t("nav.guests") },
-            { to: "/proxmox/templates", icon: <Layers />, label: t("nav.templates") },
-            { to: "/proxmox/network", icon: <Network />, label: t("nav.network") },
-            { to: "/proxmox/cluster", icon: <ServerCog />, label: t("nav.cluster") },
-          ],
-        },
-        {
-          icon: <Monitor />, label: t("nav.section.servers"), children: [
-            { to: "/servers", icon: <Monitor />, label: t("nav.servers") },
-            { to: "/servers/logs", icon: <FileSearch />, label: t("nav.srv_logs"), admin: true },
-            { to: "/servers/copy", icon: <Copy />, label: t("nav.srv_copy"), admin: true },
-          ],
-        },
-        { to: "/workstations", icon: <Laptop />, label: t("nav.workstations") },
-        {
-          icon: <Wifi />, label: t("nav.section.unifi"), children: [
-            { to: "/unifi/network", icon: <Wifi />, label: t("nav.unifi_network") },
-            { to: "/unifi/access", icon: <DoorClosed />, label: t("nav.unifi_access") },
-            { to: "/unifi/fabrics", icon: <Layers3 />, label: t("nav.unifi_fabrics") },
-          ],
-        },
-        { to: "/m365", icon: <CloudCog />, label: t("nav.m365"), badge: m365Risk.data || undefined },
-      ],
-    },
-    {
-      title: t("nav.section.maintenance"),
-      items: [
-        { to: "/backups", icon: <Archive />, label: t("nav.protection") },
-        {
-          icon: <ArrowUpCircle />, label: t("nav.updates_software"), children: [
-            { to: "/proxmox/updates", icon: <ArrowUpCircle />, label: t("nav.updates") },
-            { to: "/servers/software", icon: <ShieldCheck />, label: t("nav.srv_software"), admin: true },
-          ],
-        },
-        {
-          icon: <Activity />, label: t("nav.monitoring_uptime"), children: [
-            { to: "/monitoring", icon: <Activity />, label: t("nav.monitoring") },
-            { to: "/uptime", icon: <Radar />, label: t("nav.uptime"), badge: uptimeDown.data || undefined },
-          ],
-        },
-        {
-          icon: <ShieldCheck />, label: t("nav.security"), children: [
-            { to: "/security/certificates", icon: <Award />, label: t("nav.sec_certs"), badge: certBadge || undefined },
-            { to: "/security/firewall", icon: <Flame />, label: t("nav.sec_fw"), badge: netsec.data?.firewall.unacknowledged || undefined },
-            { to: "/security/vpn", icon: <Waypoints />, label: t("nav.sec_vpn"), badge: netsec.data?.vpn.watched_down || undefined },
-          ],
-        },
-        { to: "/changes", icon: <CalendarRange />, label: t("nav.changes"), badge: ((changeBadge.data?.in_progress ?? 0) + (changeBadge.data?.warnings ?? 0)) || undefined },
-      ],
-    },
-    {
-      title: t("nav.section.automation"),
-      items: [
-        { to: "/runbooks", icon: <BookOpenCheck />, label: t("nav.runbooks"), badge: runbookInput.data?.waiting_input },
-        {
-          icon: <Rocket />, label: t("nav.software"), children: [
-            { to: "/repos", icon: <FolderGit2 />, label: t("nav.repos") },
-            { to: "/deployments", icon: <Rocket />, label: t("nav.deployments") },
-          ],
-        },
-        { to: "/tasks", icon: <CalendarClock />, label: t("nav.tasks") },
-        { to: "/remediation", icon: <HeartPulse />, label: t("nav.remediation") },
-      ],
-    },
-    {
-      title: t("nav.section.knowledge"),
-      items: [
-        { to: "/docs", icon: <BookText />, label: t("nav.docs") },
-        { to: "/vault", icon: <LockKeyhole />, label: t("nav.vault") },
-        { to: "/costs/overview", icon: <Wallet />, label: t("nav.costs"), badge: costBadge.data?.attention || undefined },
-      ],
-    },
-  ];
-
-  const footerItems: Item[] = [
-    {
-      icon: <Plug />, label: t("nav.section.integrations"), children: [
-        { to: "/integrations", icon: <Plug />, label: t("nav.integrations_all") },
-        { to: "/admin/agents", icon: <Plug />, label: t("nav.agents"), admin: true },
-        { to: "/ai/connections", icon: <Bot />, label: t("nav.ai_connections") },
-        { to: "/ai/tokens", icon: <KeyRound />, label: t("nav.api_tokens") },
-        { to: "/ai/hub", icon: <Network />, label: t("nav.mcp_hub"), admin: true },
-        { to: "/unifi/connections", icon: <Cable />, label: t("nav.unifi_connections_full") },
-        { to: "/admin/mail", icon: <Mail />, label: t("nav.mail"), admin: true },
-      ],
-    },
-    {
-      icon: <Settings />, label: t("nav.section.settings"), children: [
-        { to: "/ai/policies", icon: <ShieldHalf />, label: t("nav.ai_policies"), admin: true },
-        { to: "/ai/tools", icon: <Wrench />, label: t("nav.tool_catalog"), admin: true },
-        { to: "/ai/sessions", icon: <History />, label: t("nav.ai_sessions"), admin: true },
-        { to: "/admin/users", icon: <Users />, label: t("nav.users"), admin: true },
-        { to: "/admin/backups", icon: <DatabaseBackup />, label: t("nav.backups"), admin: true },
-        { to: "/admin/notifications", icon: <Bell />, label: t("nav.notifications"), admin: true },
-        { to: "/admin/portal", icon: <Eye />, label: t("nav.portal_settings"), admin: true },
-        { to: "/admin/web-server", icon: <Globe />, label: t("nav.web_server"), admin: true },
-        { to: "/admin/audit", icon: <ScrollText />, label: t("nav.audit"), admin: true },
-        { to: "/admin/general", icon: <Settings />, label: t("nav.general"), admin: true },
-      ],
-    },
-    { to: "/help", icon: <HelpCircle />, label: t("nav.help") },
-  ];
-
-  // Every page for the Ctrl+K search, with the menu group it lives in.
-  const pages: PageEntry[] = [];
-  const collect = (items: Item[], group: string) => {
-    for (const i of items) {
-      if (i.admin && !isAdmin) continue;
-      if (i.children) collect(i.children, `${group} › ${i.label}`);
-      else if (i.to && !i.soon) pages.push({ to: i.to, label: i.label, group });
+  const openArea = (a: NavArea) => {
+    if (a.id === area.id && here) {
+      togglePanel(true);
+      return;
     }
+    const m = readJson<Record<string, string>>("sp.area-pages", {});
+    const last = m[a.id];
+    const ok = last && locate(areas, last.split("?")[0])?.area.id === a.id;
+    navigate(ok ? last : a.pages[0].to);
+    togglePanel(true);
   };
-  sections.forEach((s) => collect(s.items, s.title ?? ""));
-  collect(footerItems, t("nav.section.setup"));
 
+  // Every page for the Ctrl+K search, with the area it lives in.
+  const pages: PageEntry[] = [];
+  for (const a of areas) {
+    for (const p of a.pages) {
+      if (p.children) p.children.forEach((k) => pages.push({ to: k.to, label: k.label, group: `${a.label} › ${p.label}` }));
+      else pages.push({ to: p.to, label: p.label, group: a.label });
+    }
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -429,6 +142,13 @@ export function Layout() {
     navigate("/login");
   };
 
+  const [density, setDensity] = useState(() => localStorageGet("mmn-density") || "compact");
+  const pickDensity = (d: string) => {
+    localStorageSet("mmn-density", d);
+    applyDensity(d);
+    setDensity(d);
+  };
+
   const setPref = async (data: { language?: string; theme?: string }) => {
     if (data.language) {
       localStorageSet("mmn-lang", data.language);
@@ -442,19 +162,50 @@ export function Layout() {
     await refresh();
   };
 
-  const sidebar = (
-    <div className="flex h-full flex-col">
-      <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label={t("nav.menu")}>
-        {sections.map((s) => (
-          <Section key={s.title ?? "top"} title={s.title} items={s.items} onNavigate={() => setMobileOpen(false)} isAdmin={isAdmin} />
-        ))}
-      </nav>
-      <div className="border-t border-line px-3 pb-3 pt-1">
-        <Section items={footerItems} onNavigate={() => setMobileOpen(false)} isAdmin={isAdmin} />
+  const close = () => setMobileOpen(false);
+  const rail = (
+    <nav className="flex w-[72px] shrink-0 flex-col gap-0.5 overflow-y-auto bg-[#1b2a4a] px-1.5 py-2 text-white/75 dark:bg-[#0b1220]" aria-label={t("nav.menu")}>
+      {areas.filter((a) => !a.bottom).map((a) => <RailButton key={a.id} area={a} active={a.id === area.id} onClick={() => { openArea(a); }} />)}
+      <span className="flex-1" />
+      {areas.filter((a) => a.bottom).map((a) => <RailButton key={a.id} area={a} active={a.id === area.id} onClick={() => { openArea(a); }} />)}
+    </nav>
+  );
+  const hiddenHere = hidden[area.id] ?? [];
+  const panel = (
+    <aside className="flex w-[216px] shrink-0 flex-col border-r border-line bg-raised" aria-label={area.label}>
+      <div className="flex items-center justify-between py-2.5 pl-4 pr-2">
+        <span className="display truncate text-[15px]">{area.label}</span>
+        <button type="button" onClick={() => togglePanel(false)} className="hidden cursor-pointer rounded p-1 text-muted hover:bg-sunken hover:text-ink lg:block" title={t("nav.panel_collapse")} aria-label={t("nav.panel_collapse")}>
+          <ChevronsLeft className="size-4" />
+        </button>
       </div>
-    </div>
+      {customer && area.id !== "settings" && area.id !== "help" && <CustomerChip />}
+      <div className="flex-1 space-y-px overflow-y-auto px-2 pb-3">
+        {area.pages.map((p) => <PanelItem key={p.to + p.label} page={p} here={here} onNavigate={close} />)}
+        {customer && hiddenHere.length > 0 && (
+          <NavLink to={`/customers/${customer.id}`} onClick={close} className="mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-[12.5px] font-semibold text-accent-text hover:bg-sunken"
+            title={hiddenHere.map((p) => p.label).join(", ")}>
+            <Plus className="size-4 shrink-0" />
+            <span className="truncate">{hiddenHere.length === 1 ? t("nav.connect_one", { name: hiddenHere[0].label }) : t("nav.connect_many", { count: hiddenHere.length })}</span>
+          </NavLink>
+        )}
+      </div>
+      <div className="hidden items-center gap-1.5 border-t border-line px-4 py-2 text-[11.5px] text-muted lg:flex">
+        <Kbd>[</Kbd> {t("nav.panel_hint")}
+      </div>
+    </aside>
   );
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key !== "[" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (el && (el.isContentEditable || /^(input|textarea|select)$/i.test(el.tagName))) return;
+      togglePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const userMenu = (
     <DM.Root>
       <DM.Trigger className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-lucht" aria-label={t("account.title")}>
@@ -493,6 +244,15 @@ export function Layout() {
             </DM.Item>
           ))}
           <DM.Separator className="my-1 h-px bg-line" />
+          <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-muted">{t("account.density")}</div>
+          {(["compact", "comfortable"] as const).map((d) => (
+            <DM.Item key={d} onSelect={() => pickDensity(d)} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm outline-none data-[highlighted]:bg-sunken">
+              {d === "compact" ? <Rows4 className="size-4" /> : <Rows3 className="size-4" />}
+              {t(`account.density_${d}`)}
+              {density === d && <span className="ml-auto size-1.5 rounded-full bg-koraal" />}
+            </DM.Item>
+          ))}
+          <DM.Separator className="my-1 h-px bg-line" />
           <DM.Item onSelect={logout} className="flex cursor-pointer items-center gap-2 rounded px-3 py-2 text-sm text-offline outline-none data-[highlighted]:bg-sunken">
             <LogOut className="size-4" /> {t("auth.logout")}
           </DM.Item>
@@ -505,11 +265,11 @@ export function Layout() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="z-30 flex h-14 shrink-0 items-center gap-2 bg-nacht px-3 text-white sm:gap-3 lg:px-4 dark:border-b dark:border-line dark:bg-[#0a111e]">
+      <header className="z-30 flex h-12 shrink-0 items-center gap-2 bg-nacht px-3 text-white sm:gap-3 dark:border-b dark:border-line dark:bg-[#0a111e]">
         <button className="rounded-md p-2 hover:bg-white/10 lg:hidden" onClick={() => setMobileOpen(true)} aria-label={t("nav.open_menu")}>
           <Menu className="size-5" />
         </button>
-        <NavLink to="/" className="flex shrink-0 items-center gap-2.5 lg:w-[240px]" aria-label={status?.app_name || "Stackpilot"}>
+        <NavLink to="/" className="flex shrink-0 items-center gap-2.5 lg:w-[188px]" aria-label={status?.app_name || "Stackpilot"}>
           <img src="brand/rhis-icon.svg" alt="" className="size-7 rounded-[7px]" />
           <span className="hidden leading-tight sm:block">
             <span className="display block text-[14px] leading-tight">{status?.app_name || "Stackpilot"}</span>
@@ -520,7 +280,7 @@ export function Layout() {
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
-          className="ml-1 hidden h-9 min-w-0 max-w-[380px] flex-1 cursor-pointer items-center gap-2 rounded-md border border-white/15 bg-white/[0.06] px-3 text-left text-[13px] text-white/60 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-lucht md:flex"
+          className="ml-1 hidden h-8 min-w-0 max-w-[380px] flex-1 cursor-pointer items-center gap-2 rounded-md border border-white/15 bg-white/[0.06] px-3 text-left text-[13px] text-white/60 hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-lucht md:flex"
         >
           <Search className="size-4 shrink-0" />
           <span className="flex-1 truncate">{t("top.search_ph")}</span>
@@ -530,13 +290,9 @@ export function Layout() {
           <Search className="size-5" />
         </button>
         <div className="ml-auto flex items-center gap-2">
-          {isAdmin && !!pending.data?.pending && (
-            <NavLink to="/ai/approvals" className={cn(pill, "border-koraal bg-koraal text-nacht hover:bg-koraal/90")}>
-              <Hand /> <span className="hidden sm:inline">{t("top.approvals", { count: pending.data.pending })}</span><span className="sm:hidden">{pending.data.pending}</span>
-            </NavLink>
-          )}
+          <ActionInbox counts={counts} isAdmin={isAdmin} />
           {isAdmin && customerId && (
-            <a href={appUrl(`/portal?preview=${encodeURIComponent(customerId)}`)} target="_blank" rel="noreferrer" className={cn(pill, "hidden md:flex")} title={t("top.view_as_customer_hint")}>
+            <a href={appUrl(`/portal?preview=${encodeURIComponent(customerId)}`)} target="_blank" rel="noreferrer" className={cn(pill, "hidden xl:flex")} title={t("top.view_as_customer_hint")}>
               <Eye /> {t("top.view_as_customer")}
             </a>
           )}
@@ -548,27 +304,30 @@ export function Layout() {
           {userMenu}
         </div>
       </header>
-      <ContextBand />
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-[264px] shrink-0 border-r border-line bg-raised lg:block">{sidebar}</aside>
+        <div className="hidden shrink-0 lg:flex">
+          {rail}
+          {panelOpen && panel}
+        </div>
         {mobileOpen && (
           <div className="fixed inset-0 z-40 lg:hidden">
             <div className="absolute inset-0 bg-nacht/50" onClick={() => setMobileOpen(false)} />
-            <aside className="absolute inset-y-0 left-0 flex w-[280px] flex-col bg-raised shadow-2xl">
-              <div className="flex h-14 shrink-0 items-center justify-between px-5">
-                <span className="display text-[14px]">{status?.app_name || "Stackpilot"}</span>
-                <button className="rounded p-1 hover:bg-sunken" onClick={() => setMobileOpen(false)} aria-label={t("nav.close_menu")}>
+            <div className="absolute inset-y-0 left-0 flex shadow-2xl">
+              {rail}
+              <div className="relative flex">
+                {panel}
+                <button className="absolute right-2 top-2 rounded p-1 hover:bg-sunken" onClick={() => setMobileOpen(false)} aria-label={t("nav.close_menu")}>
                   <X className="size-5" />
                 </button>
               </div>
-              <div className="min-h-0 flex-1">{sidebar}</div>
-            </aside>
+            </div>
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
           <PausedBanner />
           <main className="flex-1 overflow-y-auto">
-            <div className="mx-auto w-full max-w-[1280px] px-4 py-6 lg:px-8 lg:py-8">
+            <div className="mx-auto w-full max-w-[1680px] px-4 py-3.5 lg:px-5 comfy:max-w-[1280px] comfy:py-6 comfy:lg:px-8 comfy:lg:py-8">
+              {here && <Breadcrumbs here={here} path={loc.pathname} />}
               <Outlet />
             </div>
           </main>
@@ -579,32 +338,148 @@ export function Layout() {
     </div>
   );
 }
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    return JSON.parse(localStorageGet(key) || "") as T;
+  } catch {
+    return fallback;
+  }
+}
 
-/** The band under the top bar: which customer the whole app is limited to. */
-function ContextBand() {
+function RailButton({ area, active, onClick }: { area: NavArea; active: boolean; onClick: () => void }) {
+  const sum = area.pages.reduce((s, p) => s + (p.badge ?? 0), 0);
+  return (
+    <button type="button" onClick={onClick} title={area.label} aria-current={active ? "page" : undefined}
+      className={cn("relative flex cursor-pointer flex-col items-center gap-1 rounded-lg px-0.5 pb-1.5 pt-2 text-center text-[10px] font-semibold leading-tight tracking-[-0.01em] transition-colors [&_svg]:size-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-lucht",
+        active ? "bg-white/[0.13] text-white" : "hover:bg-white/[0.08] hover:text-white")}>
+      {active && <span className="absolute -left-1.5 bottom-2 top-2 w-[3px] rounded-r bg-koraal" />}
+      {area.icon}
+      <span className="w-full truncate">{area.short}</span>
+      {sum > 0 && <span className="absolute right-1 top-0.5 min-w-4 rounded-full bg-koraal px-1 text-[9.5px] font-bold leading-4 text-nacht">{sum > 99 ? "99+" : sum}</span>}
+    </button>
+  );
+}
+
+type Here = NonNullable<ReturnType<typeof locate>>;
+
+function PanelItem({ page, here, onNavigate }: { page: NavPage; here: Here | null; onNavigate: () => void }) {
+  const active = here?.page === page || (!!here && here.page.to === page.to && here.page.label === page.label);
+  const base = "flex h-[30px] items-center gap-2.5 rounded-md px-2 text-[13.5px] font-medium transition-colors [&_svg]:size-4 [&_svg]:shrink-0";
+  return (
+    <div>
+      <NavLink to={page.to} end onClick={onNavigate}
+        className={cn(base, active ? "bg-nacht text-white dark:bg-lucht/15 dark:text-ink [&_svg]:text-koraal" : "text-ink hover:bg-sunken [&_svg]:text-muted")}
+        aria-current={active ? "page" : undefined}>
+        {page.icon}
+        <span className="min-w-0 flex-1 truncate">{page.label}</span>
+        {!!page.badge && !(active && page.children) && <span className="min-w-5 rounded-full bg-koraal px-1.5 text-center text-[10.5px] font-bold leading-[18px] text-nacht">{page.badge}</span>}
+      </NavLink>
+      {active && page.children && page.children.length > 1 && (
+        <div className="my-0.5 ml-[17px] space-y-px border-l border-line pl-2">
+          {page.children.map((k) => {
+            const on = here?.child?.to === k.to;
+            return (
+              <NavLink key={k.to} to={k.to} end onClick={onNavigate}
+                className={cn("flex items-center gap-2 rounded px-2 py-[3px] text-[12.5px]", on ? "bg-sunken font-bold text-ink" : "text-muted hover:bg-sunken hover:text-ink")}>
+                <span className="min-w-0 flex-1 truncate">{k.label}</span>
+                {!!k.badge && <span className="min-w-4 rounded-full bg-koraal px-1 text-center text-[10px] font-bold leading-4 text-nacht">{k.badge}</span>}
+              </NavLink>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The selected customer at the top of the panel: everything below is limited to it. */
+function CustomerChip() {
   const { t } = useTranslation();
   const { customerId, setCustomer } = useCustomer();
   const list = useCustomers();
-  const loc = useLocation();
   const current = list.data?.find((c) => c.id === customerId);
   if (!current) return null;
   const color = CUSTOMER_CSS[current.color] ?? "var(--lucht)";
-  const onPage = loc.pathname === `/customers/${current.id}`;
   return (
-    <div
-      className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b-2 px-4 py-1.5 text-[13px] lg:px-5"
-      style={{ borderBottomColor: color, background: `color-mix(in srgb, ${color} 16%, var(--surface-raised))` }}
-      role="status"
-    >
-      <span className="size-2.5 shrink-0 rounded-full" style={{ background: color }} />
-      <span className="min-w-0">
-        <Trans i18nKey="top.band_working_in" values={{ name: current.name }} components={{ b: <b /> }} />
-        <span className="hidden text-muted sm:inline"> {t("top.band_filtered")}</span>
-      </span>
-      <span className="ml-auto flex gap-4 font-semibold">
-        {!onPage && <NavLink to={`/customers/${current.id}`} className="hover:underline">{t("top.band_overview")}</NavLink>}
-        <button type="button" className="cursor-pointer font-semibold hover:underline" onClick={() => setCustomer("")}>{t("top.band_show_all")}</button>
-      </span>
+    <div className="mx-2 mb-1.5 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[12.5px]" style={{ background: `color-mix(in srgb, ${color} 18%, var(--surface-raised))` }}
+      title={t("top.band_filtered")}>
+      <span className="size-2 shrink-0 rounded-full" style={{ background: color }} />
+      <NavLink to={`/customers/${current.id}`} className="min-w-0 flex-1 truncate font-bold hover:underline">{current.name}</NavLink>
+      <button type="button" onClick={() => setCustomer("")} className="shrink-0 cursor-pointer text-[11.5px] text-muted hover:text-ink hover:underline">{t("nav.clear_customer")}</button>
     </div>
+  );
+}
+
+function Breadcrumbs({ here, path }: { here: Here; path: string }) {
+  const { t } = useTranslation();
+  const parts: { label: string; to?: string }[] = [{ label: here.area.label }];
+  if (here.page.label !== here.area.label) parts.push({ label: here.page.label, to: here.child ? here.page.to : undefined });
+  if (here.child && here.child.label !== here.page.label) parts.push({ label: here.child.label });
+  // A detail page under a list (a node, a guest, a ticket): the list becomes a link.
+  const target = here.child ?? here.page;
+  const last = parts[parts.length - 1];
+  if (path !== target.to && path !== "/") last.to = target.to;
+  return (
+    <nav aria-label={t("nav.breadcrumb")} className="mb-1 flex min-w-0 flex-wrap items-center gap-1 text-[12px] text-muted comfy:mb-2 comfy:text-[13px]">
+      {parts.map((p, i) => (
+        <span key={i} className="flex items-center gap-1">
+          {i > 0 && <ChevronRight className="size-3 opacity-60" />}
+          {p.to ? <NavLink to={p.to} className="hover:text-ink hover:underline">{p.label}</NavLink>
+            : <span className={cn(i === parts.length - 1 && "font-semibold text-ink")}>{p.label}</span>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** "Action needed": everything that waits for you, in one list instead of badges all over the menu. */
+function ActionInbox({ counts: c, isAdmin }: { counts: NavCounts; isAdmin: boolean }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const items: { key: string; count: number; to: string; tone: "bad" | "warn" | "info" }[] = [
+    { key: "approvals", count: isAdmin ? c.approvals : 0, to: "/ai/approvals", tone: "bad" },
+    { key: "tickets", count: c.ticketsReply, to: "/tickets", tone: "bad" },
+    { key: "runbooks", count: c.runbookInput, to: "/runbooks", tone: "bad" },
+    { key: "uptime", count: c.uptimeDown, to: "/uptime", tone: "bad" },
+    { key: "certs", count: c.certs, to: "/security/certificates", tone: "warn" },
+    { key: "vpn", count: c.vpnDown, to: "/security/vpn", tone: "bad" },
+    { key: "firewall", count: c.firewall, to: "/security/firewall", tone: "warn" },
+    { key: "m365", count: c.m365Risk, to: "/m365", tone: "warn" },
+    { key: "changes", count: c.changesWarn, to: "/changes/calendar", tone: "warn" },
+    { key: "costs", count: c.costs, to: "/costs/overview", tone: "info" },
+  ].filter((x) => x.count > 0) as { key: string; count: number; to: string; tone: "bad" | "warn" | "info" }[];
+  const total = items.reduce((s, x) => s + x.count, 0);
+  const dot = { bad: "bg-offline", warn: "bg-warning", info: "bg-lucht" };
+  return (
+    <DM.Root>
+      <DM.Trigger
+        className={cn("flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-lucht [&_svg]:size-3.5",
+          total ? "border-koraal bg-koraal text-nacht hover:bg-koraal/90" : "border-white/20 text-white/80 hover:bg-white/10")}
+        aria-label={t("inbox.title")}>
+        <Bell />
+        <span className="hidden sm:inline">{total ? t("inbox.title") : t("inbox.quiet")}</span>
+        {total > 0 && <span className="font-bold tabular-nums">{total}</span>}
+      </DM.Trigger>
+      <DM.Portal>
+        <DM.Content align="end" sideOffset={8} className="z-50 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-md border border-line bg-raised shadow-xl">
+          <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5 text-[13px] font-bold">
+            <span>{t("inbox.title")}</span>
+            <span className="font-medium text-muted">{t("inbox.count", { count: items.length })}</span>
+          </div>
+          {items.length === 0 && <div className="px-3.5 py-5 text-center text-sm text-muted">{t("inbox.empty")}</div>}
+          {items.map((x) => (
+            <DM.Item key={x.key} onSelect={() => navigate(x.to)}
+              className="flex cursor-pointer items-center gap-2.5 border-b border-line px-3.5 py-2 text-[13px] outline-none last:border-0 data-[highlighted]:bg-sunken">
+              <span className={cn("size-2 shrink-0 rounded-full", dot[x.tone])} />
+              <span className="min-w-0 flex-1">{t(`inbox.item.${x.key}`, { count: x.count })}</span>
+              <ChevronRight className="size-4 shrink-0 text-muted" />
+            </DM.Item>
+          ))}
+          <DM.Item onSelect={() => navigate("/work")} className="flex cursor-pointer items-center gap-2 border-t border-line bg-sunken/60 px-3.5 py-2 text-[12.5px] font-semibold outline-none data-[highlighted]:bg-sunken">
+            <ListTodo className="size-4" /> {t("inbox.all_work")}
+          </DM.Item>
+        </DM.Content>
+      </DM.Portal>
+    </DM.Root>
   );
 }

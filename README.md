@@ -187,7 +187,7 @@ The installer prints the address and a one-time **setup code**. Open the address
 1. Create a customer under **Customers** (Home is already there).
 2. Add a machine from the customer page: **Proxmox VE node**, **server** or **workstation**. Copy the one-line install
    command with its pairing code to the machine.
-3. Under **Integrations → Connected AI**, copy the MCP endpoint and connect Claude, ChatGPT or Copilot
+3. Under **AI gateway → Connected AI**, copy the MCP endpoint and connect Claude, ChatGPT or Copilot
    (**Help → Connect Claude, ChatGPT or Copilot** walks you through it).
 4. Check **Policies & guardrails**, add a **mail server** and a **backup location**.
 
@@ -234,6 +234,7 @@ see **[installation](docs/install.md)**.
 | – | **Veeam Backup & Replication** restore points linked to machines | ✅ Done (v0.28.0) |
 | – | **UniFi Fabrics**: one Site Manager key per Fabric, consoles linked through the cloud connector | ✅ Done (v0.29.0) |
 | – | **All GitHub repositories in the library automatically**, linked to customers later and deployable from the library | ✅ Done (v0.31.0) |
+| – | **Navigation 2.0**: a rail with seven areas and a panel with their pages, "Action needed" in the top bar, breadcrumbs, a menu per customer that only shows what is set up, and a compact layout | ✅ Done (v0.32.0) |
 
 What every release added: [release history](docs/history.md).
 

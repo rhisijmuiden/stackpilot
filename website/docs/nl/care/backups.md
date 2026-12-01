@@ -1,6 +1,6 @@
 # Klantback-ups
 
-**Onderhoud → Back-ups** beantwoordt voor elke klant de vraag *"is alles geback-upt?"*: elke VM, container, server en
+**Beheer → Back-ups** beantwoordt voor elke klant de vraag *"is alles geback-upt?"*: elke VM, container, server en
 werkplek met zijn laatste goede back-up, de leeftijd en de status tegenover de SLA van de klant.
 
 !!! note "Twee soorten back-ups"

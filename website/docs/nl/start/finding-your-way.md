@@ -4,34 +4,56 @@
 
 De donkere balk bovenaan is er altijd:
 
-- **Klantkiezer.** Kies een klant en de hele app toont alleen nog die klant: elke lijst, pagina en telling. Een gekleurde
-  band onder de balk laat zien in welke klant je werkt, met links naar het klantoverzicht en terug naar alle klanten.
-  Elke klant in de lijst toont zijn machines, of UniFi gekoppeld is en wat aandacht nodig heeft.
+- **Klantkiezer.** Kies een klant en de hele app toont alleen nog die klant: elke lijst, pagina en telling. De kiezer
+  en het menu krijgen de kleur van de klant, zodat je altijd ziet in welke klant je werkt. Elke klant in de lijst toont
+  zijn machines, of UniFi gekoppeld is en wat aandacht nodig heeft.
 - **Zoeken** (++ctrl+k++ of ++cmd+k++). Typ een deel van de naam van een pagina, klant of machine en ga er direct heen.
-- **Goedkeuringen.** Het aantal verzoeken dat op je wacht.
+- **Actie nodig.** Alles wat op je wacht in één lijst: AI-acties die goedkeuring nodig hebben, tickets zonder antwoord,
+  runbooks die op invoer wachten, uptimecontroles die down zijn, certificaten die verlopen, VPN-tunnels die down zijn,
+  firewallwijzigingen om te bekijken, Microsoft 365-risico's, waarschuwingen in de wijzigingskalender en contracten die
+  aandacht vragen. Klik op een regel om er direct heen te gaan. Staat er niets, dan zegt de knop **Alles rustig**.
 - **Bekijk als klant** (beheerders). Opent het klantportaal van de gekozen klant precies zoals de klant het ziet,
   alleen-lezen.
 - **Versienummer.** Opent **Info & updates**.
-- **Accountmenu.** Taal, licht of donker, uitloggen.
+- **Accountmenu.** Taal, licht of donker, **Weergave** (Compact of Ruim) en uitloggen.
 
-## Het linkermenu
+## Het menu links
 
-Het menu is ingedeeld naar wat je wilt doen:
+Het menu heeft twee delen: een smalle balk met de **gebieden** en daarnaast een paneel met de **pagina's** van het
+gebied waar je bent. Zo zie je altijd waar je bent, ook op een klein scherm.
 
-| Groep | Wat erin zit |
+| Gebied | Pagina's |
 | --- | --- |
-| **Vandaag** | Commandocentrum, Ochtendsamenvatting, Goedkeuringen, Tickets |
-| **Klant** | Klantoverzicht (als er een klant gekozen is), Alle klanten |
-| **Omgeving** | Proxmox, Servers, Werkplekken, Netwerk (UniFi), Microsoft 365 |
-| **Onderhoud** | Back-ups, Updates & software, Monitoring & uptime, Certificaten & firewall, Wijzigingskalender |
-| **Automatisering** | Runbooks, Software (Repositories, Deployments), Geplande taken, Automatisch herstel |
-| **Kennis & administratie** | Documentatie, Wachtwoordkluis, Kosten & licenties |
-| **Koppelingen** (onderaan) | Alle koppelingen, Agents en koppelen, Gekoppelde AI, API-tokens, MCP hub, UniFi-consoles, Mailserver |
-| **Instellingen** (onderaan) | Beleid & guardrails, Toolcatalogus, Sessies & audit, Gebruikers, App-back-ups, Meldingen, Klantportaal, Webserver & proxy, Auditlog, Algemeen |
-| **Help & handleidingen** | De help in de app |
+| **Vandaag** | Commandocentrum, Lopende taken, Ochtendsamenvatting, Tickets |
+| **Klanten** | De gekozen klant (klantoverzicht), Alle klanten |
+| **Infra** (Infrastructuur) | Proxmox, Servers, Werkplekken, Netwerk (UniFi), Microsoft 365 |
+| **Beheer** | Back-ups, Updates & patches, Monitoring (met Uptime & SLA), Beveiliging (certificaten, firewall, VPN), Wijzigingen |
+| **Auto** (Automatisering) | Runbooks, Geplande taken, Automatisch herstel, Software & uitrol (Repositories, Deployments) |
+| **AI** (AI-gateway) | Goedkeuringen, Gekoppelde AI (verbindingen, API-tokens, MCP hub), Beleid & tools, Sessies & audit |
+| **Kennis** | Documentatie, Wachtwoordkluis, Kosten & licenties |
+| **Instellingen** (onderaan) | Algemeen, Gebruikers, Koppelingen, Mailserver, Meldingen, App-back-ups, Klantportaal, Webserver & proxy, Auditlog, Mijn account |
+| **Help** (onderaan) | De help in de app |
 
-Getallen naast menu-items laten zien wat op je wacht: goedkeuringen, tickets om te beantwoorden, checks die down zijn,
-certificaten die verlopen, firewallwijzigingen om te bevestigen.
+- Een pagina met onderdelen (zoals Proxmox of Servers) toont die onderdelen eronder zodra je erop staat.
+- Klik je op een gebied, dan kom je terug op de pagina waar je daar het laatst was.
+- Het paneel klap je in met de knop **«** of de toets <kbd>[</kbd>. Dan blijft alleen de balk over en krijgt de
+  inhoud meer ruimte. Klik op een gebied of druk weer op <kbd>[</kbd> om het terug te halen. Stackpilot onthoudt
+  de stand.
+- Getallen op de balk tellen op wat er in dat gebied op je wacht.
+- Boven elke pagina staat een **kruimelpad** (bijvoorbeeld *Infrastructuur › Servers › Logs zoeken*).
+
+### Per klant alleen wat er is ingericht
+
+Werk je in een klant, dan verbergt het menu de pagina's die bij die klant niets tonen: Proxmox, Servers, Werkplekken,
+Netwerk (UniFi), Microsoft 365, Updates & patches en Software & uitrol verschijnen pas als er iets van is. Onderaan het
+paneel staat dan een link als **Werkplekken koppelen**, die naar het klantoverzicht gaat. Daar staat onder
+**Nog niet gekoppeld** per onderdeel één knop om het in te richten. Kies je **Alle klanten**, dan zie je alles weer.
+
+### Compact of Ruim
+
+Standaard is de weergave **Compact**: kleinere koppen, minder witruimte en lagere tabelregels, zodat er op een
+laptopscherm veel meer past. Wie meer ruimte wil, kiest in het accountmenu onder **Weergave** voor **Ruim**. De keuze
+geldt voor de browser waarin je hem maakt.
 
 ## Het commandocentrum
 

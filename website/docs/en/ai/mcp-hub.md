@@ -8,7 +8,7 @@ log. Examples: GitHub, a VoIP system such as Keystone, Home Assistant.
 
 ### Add a server
 
-1. Open **Integrations → MCP hub** and click **Add MCP server**. For GitHub there is a ready-made option.
+1. Open **AI gateway → Connected AI → MCP hub** and click **Add MCP server**. For GitHub there is a ready-made option.
 2. Choose how Stackpilot reaches it:
     - **Streamable HTTP**, directly or **through an agent** in the customer's network (so a server on their LAN needs
       no open port);
@@ -31,6 +31,6 @@ log. Examples: GitHub, a VoIP system such as Keystone, Home Assistant.
 
 ## Tool catalog
 
-**Settings → Tool catalog** lists every tool your AI can get, from Stackpilot and from the hub, with its risk level.
+**AI gateway → Policies & tools → Tool catalog** lists every tool your AI can get, from Stackpilot and from the hub, with its risk level.
 Switch single tools or a whole hub server **off** for every connection or for one token. A switched-off tool is not
 shown to the AI and calls to it are refused.

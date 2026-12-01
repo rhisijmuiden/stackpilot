@@ -1,6 +1,6 @@
 # Integrations overview
 
-**Integrations → All integrations** shows every connection of Stackpilot with its state, so you see at a glance what is
+**Settings → Integrations → All integrations** shows every connection of Stackpilot with its state, so you see at a glance what is
 working, what expires soon and what is not set up yet:
 
 | Integration | What it gives you | Guide |

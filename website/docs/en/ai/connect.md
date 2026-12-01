@@ -5,7 +5,7 @@ connected, your AI can use more than 230 Stackpilot tools, always within the [po
 set.
 
 **The address** is `https://<your address>/mcp`. You find it, with a copy button, in the command center, under
-**Integrations → Connected AI** and in **Help → Connect Claude, ChatGPT or Copilot**.
+**AI gateway → Connected AI** and in **Help → Connect Claude, ChatGPT or Copilot**.
 
 !!! warning "Claude (web/app) and ChatGPT need a public HTTPS address"
     They connect from their own cloud, so they can't reach a local or plain-HTTP address. Publish Stackpilot through a
@@ -15,9 +15,9 @@ set.
 ## Two ways to sign in
 
 - **OAuth (recommended for AI apps).** The AI app sends you to Stackpilot, you sign in, tick the **permissions**
-  (scopes) and click **Allow access**. Nothing to copy. The connection then shows under **Integrations → Connected
+  (scopes) and click **Allow access**. Nothing to copy. The connection then shows under **AI gateway → Connected
   AI**, where you can limit it to some customers or disconnect it.
-- **API token (for scripts and tools such as n8n).** Make one under **Integrations → API tokens → New token**: choose
+- **API token (for scripts and tools such as n8n).** Make one under **AI gateway → Connected AI → API tokens → New token**: choose
   the scopes, an expiry date and optionally the customers. The token (`mmn_…`) is shown once. Send it as the header
   `Authorization: Bearer mmn_…`.
 
@@ -107,7 +107,7 @@ The full list, with every tool, is in the [MCP tool reference](../reference/mcp-
 ## Limit a connection to customers
 
 A connection or token can be tied to **only some customers**. It then sees nothing of the others, and tools that work
-on the whole app are refused. Set this under **Integrations → Connected AI** (per app), when you make a token, or on
+on the whole app are refused. Set this under **AI gateway → Connected AI** (per app), when you make a token, or on
 the customer's **AI access** tab.
 
 ## What you can ask

@@ -31,5 +31,5 @@ De pagina maakt vanzelf weer verbinding als de update klaar is. De installer opn
 bij.
 
 !!! info "Agents"
-    Agents werken zichzelf bij naar de versie die bij Stackpilot hoort, tenzij je dat uitzette onder **Koppelingen →
+    Agents werken zichzelf bij naar de versie die bij Stackpilot hoort, tenzij je dat uitzette onder **Instellingen → Koppelingen →
     Agents en koppelen**. Een agent-update onderbreekt kort commando's die op dat moment op die machine draaien.

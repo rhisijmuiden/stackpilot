@@ -8,7 +8,7 @@ const field =
   "w-full rounded-sm border border-line bg-raised px-3 text-sm text-ink placeholder:text-muted/70 focus:border-koraal focus:outline-none focus:ring-2 focus:ring-koraal/25 disabled:opacity-60";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input ref={ref} className={cn(field, "h-10", className)} {...p} />
+  <input ref={ref} className={cn(field, "h-[var(--d-btn-md)]", className)} {...p} />
 ));
 Input.displayName = "Input";
 
@@ -18,7 +18,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 Textarea.displayName = "Textarea";
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, ...p }, ref) => (
-  <select ref={ref} className={cn(field, "h-10 pr-8", className)} {...p} />
+  <select ref={ref} className={cn(field, "h-[var(--d-btn-md)] pr-8", className)} {...p} />
 ));
 Select.displayName = "Select";
 

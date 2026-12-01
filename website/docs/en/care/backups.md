@@ -1,6 +1,6 @@
 # Customer backups
 
-**Maintenance → Backups** answers the question *"is everything backed up?"* for every customer: every VM, container,
+**Operations → Backups** answers the question *"is everything backed up?"* for every customer: every VM, container,
 server and workstation with its last good backup, its age and its status against the customer's SLA.
 
 !!! note "Two kinds of backup"

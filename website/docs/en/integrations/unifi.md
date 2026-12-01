@@ -13,7 +13,7 @@ stored encrypted and never shown again.
 
 ## Add a connection, step by step
 
-1. Open **Integrations → UniFi consoles** (or the customer's **Network** tab) and click **Add connection**.
+1. Open **Settings → Integrations → UniFi consoles** (or the customer's **Network** tab) and click **Add connection**.
 2. Choose the customer and the kind, and paste the API key.
 3. Choose how Stackpilot reaches the console:
     - **directly** (an address Stackpilot can reach);

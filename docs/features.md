@@ -798,7 +798,7 @@ attention. The run page shows the same timeline per customer and can mail the re
 
 ### Repositories (software library)
 
-**Automation → Software → Repositories** is the library of your GitHub repositories. It sits above the customers:
+**Automation → Software & rollout → Repositories** is the library of your GitHub repositories. It sits above the customers:
 one repository can be linked to several customers, and per customer you set what is allowed.
 
 - **GitHub tokens**: add one per owner, for example your own account and an organisation of a customer

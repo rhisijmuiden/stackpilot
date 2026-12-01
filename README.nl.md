@@ -181,7 +181,7 @@ De installer toont het adres en een eenmalige **setupcode**. Open het adres, maa
 1. Maak een klant aan onder **Klanten** (Home staat er al).
 2. Voeg vanaf de klantpagina een machine toe: **Proxmox VE-node**, **server** of **werkplek**. Kopieer het
    installatiecommando met de koppelcode naar de machine.
-3. Kopieer onder **Koppelingen → Gekoppelde AI** het MCP-endpoint en koppel Claude, ChatGPT of Copilot
+3. Kopieer onder **AI-gateway → Gekoppelde AI** het MCP-endpoint en koppel Claude, ChatGPT of Copilot
    (**Help → Claude, ChatGPT of Copilot koppelen** legt het stap voor stap uit).
 4. Controleer **Beleid & guardrails**, stel een **mailserver** en een **backuplocatie** in.
 
@@ -228,6 +228,7 @@ zie **[installatie](docs/install.md)** (Engels).
 | – | **Veeam Backup & Replication**: herstelpunten gekoppeld aan machines | ✅ Klaar (v0.28.0) |
 | – | **UniFi Fabrics**: één Site Manager-sleutel per Fabric, consoles gekoppeld via de cloudconnector | ✅ Klaar (v0.29.0) |
 | – | **Alle GitHub-repositories automatisch in de bibliotheek**, later aan klanten koppelen en vanuit de bibliotheek uitrollen | ✅ Klaar (v0.31.0) |
+| – | **Navigatie 2.0**: een balk met zeven gebieden en een paneel met hun pagina's, "Actie nodig" in de bovenbalk, een kruimelpad, een menu per klant dat alleen toont wat is ingericht, en een compacte weergave | ✅ Klaar (v0.32.0) |
 
 Wat elke release toevoegde: [releasegeschiedenis](docs/history.md) (Engels).
 

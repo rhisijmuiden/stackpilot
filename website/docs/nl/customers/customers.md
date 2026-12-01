@@ -7,7 +7,7 @@ Klanten zijn de bovenste laag van Stackpilot. Elke Proxmox-node, server, werkple
 
 ## Een klant aanmaken
 
-1. Open **Klant → Alle klanten** en klik op **Nieuwe klant**.
+1. Open **Klanten → Alle klanten** en klik op **Nieuwe klant**.
 2. Vul de naam in en, als je wilt, een korte code en de hoofdcontactpersoon.
 3. Sla op. De klantpagina gaat open.
 

@@ -9,10 +9,10 @@ export function Table({ className, ...p }: HTMLAttributes<HTMLTableElement>) {
   );
 }
 export const Th = ({ className, ...p }: ThHTMLAttributes<HTMLTableCellElement>) => (
-  <th className={cn("border-b border-line px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted", className)} {...p} />
+  <th className={cn("border-b border-line px-[var(--d-cell-x)] py-[var(--d-th-y)] text-left text-xs font-semibold uppercase tracking-wide text-muted", className)} {...p} />
 );
 export const Td = ({ className, ...p }: TdHTMLAttributes<HTMLTableCellElement>) => (
-  <td className={cn("border-b border-line px-4 py-3 align-top", className)} {...p} />
+  <td className={cn("border-b border-line px-[var(--d-cell-x)] py-[var(--d-cell-y)] align-top", className)} {...p} />
 );
 export const Tr = ({ className, ...p }: HTMLAttributes<HTMLTableRowElement>) => (
   <tr className={cn("hover:bg-sunken/60", className)} {...p} />

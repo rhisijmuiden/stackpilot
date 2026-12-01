@@ -6,16 +6,16 @@ hour. The customer overview later shows a tile **What is not set up yet?** that 
 - [ ] **Public address and language.** Under **Settings → General**, set the public address (for example
       `https://stackpilot.example.com`) and the default language (English or Dutch). Every user can choose their own
       language later in the account menu at the top right.
-- [ ] **Mail server.** Under **Integrations → Mail server**, enter your SMTP server and send a test mail. Without it
+- [ ] **Mail server.** Under **Settings → Mail server**, enter your SMTP server and send a test mail. Without it
       you get no alerts, approvals or reports. See [Mail server](../admin/mail.md).
 - [ ] **Backup of Stackpilot itself.** Under **Settings → App backups**, add a backup location (FTP, FTPS, SFTP or
       SCP), set a **passphrase** and a schedule. See [App backups](../admin/backups.md).
-- [ ] **Customers.** Under **Customer → All customers**, create your customers. *Home* already exists for your own
+- [ ] **Customers.** Under **Customers → All customers**, create your customers. *Home* already exists for your own
       environment. Fill in contacts, the maintenance window and the SLA. See [Customers](../customers/customers.md).
 - [ ] **Machines.** On a customer page click **Add machine** and install the agent on a Proxmox VE node, a server or
       a workstation. See [Agents and pairing](../machines/agents.md).
 - [ ] **Your AI.** Connect Claude, ChatGPT or Copilot. See [Connect your AI](../ai/connect.md).
-- [ ] **Policies.** Check under **Settings → Policies & guardrails** what the AI may do by itself. The defaults are safe:
+- [ ] **Policies.** Check under **AI gateway → Policies & tools → Policies & guardrails** what the AI may do by itself. The defaults are safe:
       destructive actions and anything outside a maintenance window ask you first. See
       [Policies and approvals](../ai/policies-approvals.md).
 - [ ] **Users.** Add colleagues under **Settings → Users** as *admin* or *viewer* (looks, cannot change).

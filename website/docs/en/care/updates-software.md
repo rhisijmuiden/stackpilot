@@ -2,7 +2,7 @@
 
 ## Package updates
 
-**Maintenance → Updates & software → Updates** shows the pending updates of every Proxmox node. Install them with a live
+**Operations → Updates & patches → Updates** shows the pending updates of every Proxmox node. Install them with a live
 log, and reboot where needed. Servers and workstations get their updates (apt, dnf/yum or Windows Update) on their own
 page.
 

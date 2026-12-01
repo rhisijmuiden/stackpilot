@@ -2,7 +2,7 @@
 
 ## Monitoring
 
-**Maintenance → Monitoring & uptime → Monitoring** keeps one sample per machine per minute for 30 days: CPU, memory
+**Operations → Monitoring** keeps one sample per machine per minute for 30 days: CPU, memory
 and disk, with trends from 1 hour to 30 days, storage use and the health and wear of physical disks.
 
 **Alerts** open for offline machines, high CPU, memory, disk or storage use, failing disks, UniFi problems, backups,

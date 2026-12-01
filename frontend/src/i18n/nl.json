@@ -143,7 +143,41 @@
     "software": "Software",
     "repos": "Repositories",
     "unifi_fabrics": "Fabrics",
-    "work": "Lopende taken"
+    "work": "Lopende taken",
+    "area": {
+      "today": "Vandaag",
+      "customers": "Klanten",
+      "infra": "Infrastructuur",
+      "ops": "Beheer",
+      "auto": "Automatisering",
+      "ai": "AI-gateway",
+      "knowledge": "Kennis",
+      "settings": "Instellingen",
+      "help": "Help"
+    },
+    "short": {
+      "today": "Vandaag",
+      "customers": "Klanten",
+      "infra": "Infra",
+      "ops": "Beheer",
+      "auto": "Auto",
+      "ai": "AI",
+      "knowledge": "Kennis",
+      "settings": "Instellingen",
+      "help": "Help"
+    },
+    "updates_patches": "Updates & patches",
+    "security_short": "Beveiliging",
+    "changes_short": "Wijzigingen",
+    "software_rollout": "Software & uitrol",
+    "ai_connected": "Gekoppelde AI",
+    "ai_policies_tools": "Beleid & tools",
+    "panel_collapse": "Paneel inklappen",
+    "panel_hint": "Paneel tonen of verbergen",
+    "clear_customer": "wissen",
+    "breadcrumb": "Kruimelpad",
+    "connect_one": "{{name}} koppelen",
+    "connect_many": "{{count}} onderdelen koppelen"
   },
   "roles": {
     "admin": "Beheerder",
@@ -344,7 +378,10 @@
     "change_password": "Wachtwoord wijzigen",
     "change_password_hint": "Andere sessies worden uitgelogd.",
     "current_password": "Huidig wachtwoord",
-    "password_changed": "Wachtwoord gewijzigd"
+    "password_changed": "Wachtwoord gewijzigd",
+    "density": "Weergave",
+    "density_compact": "Compact",
+    "density_comfortable": "Ruim"
   },
   "users": {
     "title": "Gebruikers",
@@ -2426,7 +2463,7 @@
     "fab_subtitle": "Eén Site Manager-sleutel per Fabric: alle consoles van de klant via de cloud connector, zonder port forwards of agents.",
     "fab_add": "Fabric-sleutel toevoegen",
     "fab_how_title": "Zo werkt het",
-    "fab_how": "Open in UniFi Site Manager de Fabric, ga naar API Keys en maak een sleutel met de scopes Site Manager en Network (de sleutel moet gemaakt zijn door de eigenaar van de consoles). Voeg hem toe onder Koppelingen → UniFi-consoles als Site Manager en zet \"gemaakt binnen een UniFi Fabric\" aan. Stackpilot vindt dan de consoles en koppelt ze. Consoles hebben UniFi OS 5.0.9 of nieuwer nodig voor de cloud connector.",
+    "fab_how": "Open in UniFi Site Manager de Fabric, ga naar API Keys en maak een sleutel met de scopes Site Manager en Network (de sleutel moet gemaakt zijn door de eigenaar van de consoles). Voeg hem toe onder Instellingen → Koppelingen → UniFi-consoles als Site Manager en zet \"gemaakt binnen een UniFi Fabric\" aan. Stackpilot vindt dan de consoles en koppelt ze. Consoles hebben UniFi OS 5.0.9 of nieuwer nodig voor de cloud connector.",
     "fab_empty": "Nog geen Fabric-sleutels",
     "fab_empty_text": "Voeg een Site Manager-sleutel toe die binnen een UniFi Fabric is gemaakt om al zijn consoles in één keer te koppelen.",
     "fab_counts": "{{consoles}} consoles, {{linked}} gekoppeld · {{sites}} sites · {{devices}} apparaten",
@@ -6206,7 +6243,20 @@
     "fabrics_one": "{{count}} Fabric · {{consoles}} koppelingen",
     "fabrics_other": "{{count}} Fabrics · {{consoles}} koppelingen",
     "fabric_unlinked_one": "{{count}} console in een Fabric niet gekoppeld",
-    "fabric_unlinked_other": "{{count}} consoles in een Fabric niet gekoppeld"
+    "fabric_unlinked_other": "{{count}} consoles in een Fabric niet gekoppeld",
+    "set_up": "Ingericht · {{count}}",
+    "not_linked": "Nog niet gekoppeld · {{count}}",
+    "not_linked_hint": "verborgen in het menu zolang je in deze klant werkt",
+    "add": {
+      "proxmox": "Agent op een node installeren",
+      "servers": "Agent op een server installeren",
+      "workstations": "Agent uitrollen naar pc's",
+      "network": "UniFi-console koppelen",
+      "m365": "Microsoft 365-tenant koppelen",
+      "software": "Repository koppelen",
+      "portal": "Iemand uitnodigen voor het portaal",
+      "uptime": "Uptimecontrole toevoegen"
+    }
   },
   "intg": {
     "title": "Koppelingen",
@@ -6302,7 +6352,7 @@
       "s1_title": "Het adres van Stackpilot",
       "s1_text": "Je AI-app verbindt met dit MCP-adres. Kopieer het.",
       "s2_title": "Toevoegen in de AI-app",
-      "s2_text": "Claude: Instellingen → Connectors → Aangepaste connector toevoegen. Plak het adres, klik op Toevoegen en daarna op Verbinden.\nAndere apps of scripts: maak een API-token onder Koppelingen → API-tokens en gebruik het als bearer-token.",
+      "s2_text": "Claude: Instellingen → Connectors → Aangepaste connector toevoegen. Plak het adres, klik op Toevoegen en daarna op Verbinden.\nAndere apps of scripts: maak een API-token onder AI-gateway → Gekoppelde AI → API-tokens en gebruik het als bearer-token.",
       "s3_title": "Aanmelden en rechten kiezen",
       "s3_text": "De app stuurt je naar Stackpilot om aan te melden. Kies de scopes (wat hij mag) en welke klanten hij mag zien.\nDaarna staat de app onder Gekoppelde AI, waar je hem kunt aanpassen of intrekken.",
       "finish": "Bekijk de gekoppelde app, of lees de volledige handleiding onder Help."
@@ -6547,5 +6597,35 @@
     "empty_title": "Niets te zien",
     "empty": "Geen werk dat bij dit filter past. Werk dat Stackpilot zelf uitvoert verschijnt hier vanzelf; maak een werkitem voor langer werk.",
     "footer_hint": "Klik op een werkitem om de status, stappen of volgende stap te wijzigen. Andere regels openen de pagina waar het werk loopt."
+  },
+  "inbox": {
+    "title": "Actie nodig",
+    "quiet": "Alles rustig",
+    "count_one": "{{count}} punt",
+    "count_other": "{{count}} punten",
+    "empty": "Er wacht niets op je.",
+    "all_work": "Alle lopende taken",
+    "item": {
+      "approvals_one": "{{count}} AI-actie wacht op goedkeuring",
+      "approvals_other": "{{count}} AI-acties wachten op goedkeuring",
+      "tickets_one": "{{count}} ticket wacht op jouw antwoord",
+      "tickets_other": "{{count}} tickets wachten op jouw antwoord",
+      "runbooks_one": "{{count}} runbook wacht op invoer",
+      "runbooks_other": "{{count}} runbooks wachten op invoer",
+      "uptime_one": "{{count}} uptimecontrole is down",
+      "uptime_other": "{{count}} uptimecontroles zijn down",
+      "certs_one": "{{count}} certificaat verlopen of verloopt binnenkort",
+      "certs_other": "{{count}} certificaten verlopen of verlopen binnenkort",
+      "vpn_one": "{{count}} bewaakte VPN-tunnel is down",
+      "vpn_other": "{{count}} bewaakte VPN-tunnels zijn down",
+      "firewall_one": "{{count}} firewallwijziging om te bekijken",
+      "firewall_other": "{{count}} firewallwijzigingen om te bekijken",
+      "m365_one": "{{count}} Microsoft 365-risico (riskante gebruiker of beheerder zonder MFA)",
+      "m365_other": "{{count}} Microsoft 365-risico's (riskante gebruikers of beheerders zonder MFA)",
+      "changes_one": "{{count}} waarschuwing in de wijzigingskalender",
+      "changes_other": "{{count}} waarschuwingen in de wijzigingskalender",
+      "costs_one": "{{count}} licentie of contract vraagt aandacht",
+      "costs_other": "{{count}} licenties of contracten vragen aandacht"
+    }
   }
 }

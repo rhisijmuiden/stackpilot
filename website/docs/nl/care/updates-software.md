@@ -2,7 +2,7 @@
 
 ## Pakketupdates
 
-**Onderhoud → Updates & software → Updates** toont de openstaande updates van elke Proxmox-node. Installeer ze met een
+**Beheer → Updates & patches → Updates** toont de openstaande updates van elke Proxmox-node. Installeer ze met een
 live log en herstart waar nodig. Servers en werkplekken krijgen hun updates (apt, dnf/yum of Windows Update) op hun
 eigen pagina.
 

@@ -7,7 +7,7 @@ tenant, backup, ticket and cost line belongs to one customer. Your own environme
 
 ## Create a customer
 
-1. Open **Customer → All customers** and click **New customer**.
+1. Open **Customers → All customers** and click **New customer**.
 2. Enter the name and, if you like, a short code and the main contact.
 3. Save. The customer page opens.
 
