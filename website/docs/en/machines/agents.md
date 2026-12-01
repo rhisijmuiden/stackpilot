@@ -9,7 +9,7 @@ servers, Windows servers and workstations. It has no dependencies and uses littl
   Nothing has to be opened at the customer: no port forward, no VPN.
 - It carries out what Stackpilot asks: read status and logs, install updates, restart services, run a command. The
   browser console, file copies and UniFi calls are also relayed through this connection.
-- It **updates itself** to the version that comes with Stackpilot (can be switched off under **Integrations →
+- It **updates itself** to the version that comes with Stackpilot (can be switched off under **Settings → Integrations →
   Agents & pairing**).
 
 ## Pairing a machine, step by step
@@ -18,7 +18,7 @@ Pairing means: the agent introduces itself once with a **one-time code**, and ge
 
 1. Pick the customer in the top bar and open the customer page.
 2. Click **Add machine** and choose what it is: **Proxmox VE node**, **server** or **workstation**. (You can also start
-   from **Proxmox → Nodes → Add node**, **Servers → Add server** or **Integrations → Agents & pairing**.)
+   from **Proxmox → Nodes → Add node**, **Servers → Add server** or **Settings → Integrations → Agents & pairing**.)
 3. Stackpilot makes a **pairing code** (valid 24 hours) and shows one install command for the right operating system.
 4. Run that command on the machine:
 
@@ -51,7 +51,7 @@ agent never talks to a wrong server.
 
 ## Before the first machine: the agent address
 
-Under **Integrations → Agents & pairing** check the **address for agents**: the host name agents use to reach port
+Under **Settings → Integrations → Agents & pairing** check the **address for agents**: the host name agents use to reach port
 8443, for example `stackpilot.example.com`. Behind Zoraxy this needs a **Stream Proxy (TCP)** on 8443, see
 [Installation](../start/install.md#step-3-behind-a-reverse-proxy-optional-recommended).
 

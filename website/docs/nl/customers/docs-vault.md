@@ -2,7 +2,7 @@
 
 ## Documentatie
 
-**Kennis & administratie → Documentatie** bewaart de kennis over elke klant op één plek, voor je team en voor de AI.
+**Kennis → Documentatie** bewaart de kennis over elke klant op één plek, voor je team en voor de AI.
 
 1. Klik op **Nieuwe pagina**, kies de klant en een categorie (netwerk, procedure, notities, contacten, handleiding,
    hardware, software, beveiliging, overig). Begin eventueel met een sjabloon: netwerkplan, procedure, contacten,
@@ -21,7 +21,7 @@ schrijven, bijvoorbeeld een regel met datum toevoegen aan een logboekpagina.
 
 ## Wachtwoordkluis
 
-**Kennis & administratie → Wachtwoordkluis** bewaart de inloggegevens van elke klant: logins, servers,
+**Kennis → Wachtwoordkluis** bewaart de inloggegevens van elke klant: logins, servers,
 netwerkapparatuur, databases, API-sleutels, wifi, certificaten, licenties en beveiligde notities.
 
 ### Een item toevoegen

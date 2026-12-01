@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Archive, BookText, Bot, Check, CircleAlert, CloudCog, FolderGit2, Globe, Laptop, LifeBuoy, Monitor, Network, Radar, Rocket, Server, Wifi,
+  Archive, BookText, Bot, Check, CircleAlert, Plus, CloudCog, FolderGit2, Globe, Laptop, LifeBuoy, Monitor, Network, Radar, Rocket, Server, Wifi,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,7 +34,7 @@ export interface CustomerLinks {
 }
 
 export const useCustomerLinks = (id: string) =>
-  useQuery({ queryKey: ["customer", id, "links"], queryFn: () => getAll<CustomerLinks>(`api/customers/${id}/links`), refetchInterval: 60_000 });
+  useQuery({ queryKey: ["customer", id, "links"], queryFn: () => getAll<CustomerLinks>(`api/customers/${id}/links`), refetchInterval: 60_000, enabled: !!id });
 
 type Tone = "ok" | "warn" | "bad" | "empty" | "plain";
 
@@ -71,20 +71,45 @@ export function LinkedTiles({ customerId }: { customerId: string }) {
   const toneCls: Record<Tone, string> = {
     ok: "text-online", warn: "text-warning", bad: "text-offline", empty: "text-accent-text", plain: "text-muted",
   };
+  const linked = tiles.filter((x) => x.tone !== "empty");
+  const missing = tiles.filter((x) => x.tone === "empty");
+  const grid = "grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 comfy:gap-3";
+  const head = "mb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-muted";
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-      {tiles.map((x) => (
-        <button key={x.key} type="button" onClick={() => go(x.to)}
-          className={cn("group flex min-w-0 cursor-pointer flex-col gap-1 rounded-lg border bg-raised p-3.5 text-left transition-colors hover:border-ink/30",
-            x.tone === "empty" ? "border-dashed border-line bg-transparent" : "border-line shadow-card")}>
-          <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.07em] text-muted [&_svg]:size-4">
-            {x.icon}<span className="truncate">{t(`links.t_${x.key}`)}</span>
-            {(x.tone === "bad" || x.tone === "warn") && <span className={cn("ml-auto size-2 shrink-0 rounded-full", x.tone === "bad" ? "bg-offline" : "bg-warning")} />}
-          </span>
-          <span className="truncate text-lg font-bold tabular-nums">{x.value}</span>
-          <span className={cn("truncate text-xs", toneCls[x.tone])}>{x.hint}</span>
-        </button>
-      ))}
+    <div className="space-y-4">
+      <div>
+        <div className={head}>{t("links.set_up", { count: linked.length })}</div>
+        <div className={grid}>
+          {linked.map((x) => (
+            <button key={x.key} type="button" onClick={() => go(x.to)}
+              className="group flex min-w-0 cursor-pointer flex-col gap-0.5 rounded-[var(--d-radius)] border border-line bg-raised px-3 py-2.5 text-left shadow-card transition-colors hover:border-ink/30 comfy:gap-1 comfy:p-3.5">
+              <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.07em] text-muted [&_svg]:size-4">
+                {x.icon}<span className="truncate">{t(`links.t_${x.key}`)}</span>
+                {(x.tone === "bad" || x.tone === "warn") && <span className={cn("ml-auto size-2 shrink-0 rounded-full", x.tone === "bad" ? "bg-offline" : "bg-warning")} />}
+              </span>
+              <span className="truncate text-base font-bold tabular-nums comfy:text-lg">{x.value}</span>
+              <span className={cn("truncate text-xs", toneCls[x.tone])}>{x.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      {missing.length > 0 && (
+        <div>
+          <div className={head}>{t("links.not_linked", { count: missing.length })} <span className="font-medium normal-case tracking-normal">· {t("links.not_linked_hint")}</span></div>
+          <div className={grid}>
+            {missing.map((x) => (
+              <button key={x.key} type="button" onClick={() => go(x.to)}
+                className="group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-[var(--d-radius)] border border-dashed border-line px-3 py-2.5 text-left transition-colors hover:border-accent-text/50 hover:bg-accent-soft/40">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted [&_svg]:size-4">{x.icon}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-semibold">{t(`links.t_${x.key}`)}</span>
+                  <span className="flex items-center gap-1 truncate text-xs font-semibold text-accent-text"><Plus className="size-3 shrink-0" />{t(`links.add.${x.key}`, { defaultValue: x.hint })}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

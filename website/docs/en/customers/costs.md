@@ -1,6 +1,6 @@
 # Costs and licences
 
-**Knowledge & admin → Costs & licences** shows what each customer costs you per month, as the basis for your invoice,
+**Knowledge → Costs & licences** shows what each customer costs you per month, as the basis for your invoice,
 and keeps everything with a price or an end date in one place.
 
 ## Step 1: fill in the price list

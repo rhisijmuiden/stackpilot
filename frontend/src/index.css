@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* "Comfortable" spacing (the roomier pre-0.32 look); compact is the default. */
+@custom-variant comfy (&:where([data-density="comfortable"], [data-density="comfortable"] *));
+
 /* RHIS house style (branding/tokens/tokens.css), extended for the app. */
 @font-face {
   font-family: "Archivo";
@@ -32,7 +35,32 @@
   --offline-soft: #fbe5e5;
   --info-soft: #e6f0ff;
   --shadow: 0 1px 2px rgb(20 33 61 / 0.06), 0 4px 16px rgb(20 33 61 / 0.05);
+  /* Density (v0.32.0): compact by default, the roomier look under data-density="comfortable". */
+  --d-radius: 12px;
+  --d-card-x: 16px;
+  --d-card-y: 12px;
+  --d-head-y: 10px;
+  --d-cell-x: 12px;
+  --d-cell-y: 8px;
+  --d-th-y: 8px;
+  --d-btn-sm: 30px;
+  --d-btn-md: 36px;
+  --d-btn-x: 14px;
+  --d-btn-icon: 32px;
   color-scheme: light;
+}
+[data-density="comfortable"] {
+  --d-radius: 16px;
+  --d-card-x: 20px;
+  --d-card-y: 16px;
+  --d-head-y: 16px;
+  --d-cell-x: 16px;
+  --d-cell-y: 12px;
+  --d-th-y: 10px;
+  --d-btn-sm: 32px;
+  --d-btn-md: 40px;
+  --d-btn-x: 16px;
+  --d-btn-icon: 36px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {

@@ -5,7 +5,7 @@ cluster, without the Proxmox API being reachable from outside.
 
 ## Nodes
 
-**Environment → Proxmox → Nodes** shows every node with status, CPU, memory, disk, guests and available updates.
+**Infrastructure → Proxmox → Nodes** shows every node with status, CPU, memory, disk, guests and available updates.
 Per node:
 
 - **Package updates**: refresh, install and reboot, with a live log.

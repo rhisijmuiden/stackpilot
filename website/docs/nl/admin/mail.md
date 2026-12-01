@@ -5,7 +5,7 @@ ticketmails, berichten over wijzigingen, uitnodigingen en wachtwoordresets.
 
 ## Instellen
 
-1. Open **Koppelingen → Mailserver**.
+1. Open **Instellingen → Mailserver**.
 2. Vul in:
     - **Host** en **poort** (meestal 587 voor STARTTLS, 465 voor TLS);
     - **Beveiliging**: geen, STARTTLS of TLS, en de **minimale TLS-versie** (1.2 of 1.3);
@@ -22,7 +22,7 @@ ticketmails, berichten over wijzigingen, uitnodigingen en wachtwoordresets.
 ## Wie krijgt wat
 
 - **Instellingen → Meldingen**: wie monitoringmeldingen en andere meldingen krijgt.
-- **Instellingen → Beleid & guardrails → Goedkeuringen & meldingen**: wie goedkeuringsverzoeken krijgt.
+- **AI-gateway → Beleid & tools → Beleid & guardrails → Goedkeuringen & meldingen**: wie goedkeuringsverzoeken krijgt.
 - De **ochtendsamenvatting**, **rapporten**, **tickets** en **wijzigingsberichten** hebben elk hun eigen ontvangers in
   hun eigen instellingen.
 

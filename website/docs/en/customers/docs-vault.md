@@ -2,7 +2,7 @@
 
 ## Documentation
 
-**Knowledge & admin → Documentation** keeps the knowledge about each customer in one place, for your team and for
+**Knowledge → Documentation** keeps the knowledge about each customer in one place, for your team and for
 the AI.
 
 1. Click **New page**, choose the customer and a category (network, procedure, notes, contacts, how-to, hardware,
@@ -20,7 +20,7 @@ add a dated line to a log page.
 
 ## Password vault
 
-**Knowledge & admin → Password vault** holds the credentials of every customer: logins, servers, network devices,
+**Knowledge → Password vault** holds the credentials of every customer: logins, servers, network devices,
 databases, API keys, WiFi, certificates, licences and secure notes.
 
 ### Adding an item

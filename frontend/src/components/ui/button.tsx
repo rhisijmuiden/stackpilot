@@ -16,7 +16,7 @@ const button = cva(
         danger: "bg-offline text-white hover:brightness-110",
         link: "text-accent-text underline-offset-4 hover:underline px-0 h-auto",
       },
-      size: { sm: "h-8 px-3 text-[13px]", md: "h-10 px-4", lg: "h-11 px-5 text-base", icon: "size-9" },
+      size: { sm: "h-[var(--d-btn-sm)] px-3 text-[13px]", md: "h-[var(--d-btn-md)] px-[var(--d-btn-x)]", lg: "h-11 px-5 text-base", icon: "size-[var(--d-btn-icon)]" },
     },
     defaultVariants: { variant: "secondary", size: "md" },
   },

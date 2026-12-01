@@ -5,7 +5,7 @@
 Stackpilot werkt met GitHub via een token. Je kunt er meerdere toevoegen: één per eigenaar, bijvoorbeeld je eigen account
 en de organisatie van een klant.
 
-1. Open **Koppelingen → Alle koppelingen → GitHub → Stap voor stap instellen**.
+1. Open **Instellingen → Koppelingen → Alle koppelingen → GitHub → Stap voor stap instellen**.
 2. Ga op GitHub naar **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new
    token**. Kies de eigenaar en **All repositories**.
 3. Geef **Read and write** op: Administration, Contents, Pull requests, Issues, Actions, Workflows, Webhooks, Secrets,
@@ -18,7 +18,7 @@ werkt, wordt hier en op de pagina Koppelingen gemarkeerd.
 
 ## De softwarebibliotheek
 
-**Automatisering → Software → Repositories** is de bibliotheek van je repositories. Die staat boven de klanten: één
+**Automatisering → Software & uitrol → Repositories** is de bibliotheek van je repositories. Die staat boven de klanten: één
 repository kan aan meerdere klanten gekoppeld zijn.
 
 - **Soorten**: *Product* (je eigen software, voor meerdere klanten), *Klantspecifiek* (alleen voor die ene klant) en
@@ -34,7 +34,7 @@ halen verandert niets op GitHub.
 
 ## Deployments
 
-**Automatisering → Software → Deployments** zet een repository op een machine en houdt hem bij.
+**Automatisering → Software & uitrol → Deployments** zet een repository op een machine en houdt hem bij.
 
 1. Klik op **Nieuwe deployment** en kies een repository uit de bibliotheek.
 2. Kies een **productie**- en een **test**-branch.

@@ -5,7 +5,7 @@
 Stackpilot works with GitHub through a token. You can add several: one per owner, for example your own account and a
 customer's organisation.
 
-1. Open **Integrations → All integrations → GitHub → Set up step by step**.
+1. Open **Settings → Integrations → All integrations → GitHub → Set up step by step**.
 2. On GitHub go to **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new
    token**. Choose the owner and **All repositories**.
 3. Give **Read and write** on: Administration, Contents, Pull requests, Issues, Actions, Workflows, Webhooks, Secrets,
@@ -18,7 +18,7 @@ is flagged here and on the Integrations page.
 
 ## The software library
 
-**Automation → Software → Repositories** is the library of your repositories. It sits above the customers: one
+**Automation → Software & rollout → Repositories** is the library of your repositories. It sits above the customers: one
 repository can be linked to several customers.
 
 - **Kinds**: *Product* (your own software, for several customers), *Customer-specific* (only for that one customer)
@@ -34,7 +34,7 @@ changes nothing on GitHub.
 
 ## Deployments
 
-**Automation → Software → Deployments** puts a repository onto a machine and keeps it up to date.
+**Automation → Software & rollout → Deployments** puts a repository onto a machine and keeps it up to date.
 
 1. Click **New deployment** and pick a repository from the library.
 2. Choose a **production** and a **test** branch.

@@ -1,6 +1,6 @@
 # Wijzigingskalender
 
-**Onderhoud → Wijzigingskalender** bevat het geplande onderhoud en de wijzigingen van elke klant, en houdt de klant op
+**Beheer → Wijzigingen** bevat het geplande onderhoud en de wijzigingen van elke klant, en houdt de klant op
 de hoogte met berichten vooraf en achteraf.
 
 ## Een wijziging plannen

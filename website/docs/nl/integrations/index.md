@@ -1,6 +1,6 @@
 # Overzicht koppelingen
 
-**Koppelingen → Alle koppelingen** toont elke koppeling van Stackpilot met zijn status, zodat je in één oogopslag ziet
+**Instellingen → Koppelingen → Alle koppelingen** toont elke koppeling van Stackpilot met zijn status, zodat je in één oogopslag ziet
 wat werkt, wat binnenkort verloopt en wat nog niet is ingericht:
 
 | Koppeling | Wat het je geeft | Uitleg |

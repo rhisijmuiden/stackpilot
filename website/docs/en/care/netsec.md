@@ -1,6 +1,6 @@
 # Certificates, firewall and VPN
 
-**Maintenance → Certificates & firewall** watches three things that usually only break once it is too late.
+**Operations → Security** watches three things that usually only break once it is too late.
 
 ## Certificates
 

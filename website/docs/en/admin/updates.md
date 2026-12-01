@@ -30,4 +30,4 @@ The page reconnects by itself when the update is done. Running the installer aga
 
 !!! info "Agents"
     Agents update themselves to the version that comes with Stackpilot, unless you switched that off under
-    **Integrations → Agents & pairing**. An agent update briefly interrupts commands that are running on that machine.
+    **Settings → Integrations → Agents & pairing**. An agent update briefly interrupts commands that are running on that machine.

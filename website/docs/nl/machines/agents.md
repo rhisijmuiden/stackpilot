@@ -9,7 +9,7 @@ Linux-servers, Windows-servers en werkplekken. Hij heeft geen afhankelijkheden e
   (WebSocket met mutual TLS). Bij de klant hoeft niets open: geen port forward, geen VPN.
 - Hij voert uit wat Stackpilot vraagt: status en logs lezen, updates installeren, services herstarten, een commando
   draaien. De console in de browser, het kopiëren van bestanden en UniFi-verzoeken gaan ook via deze verbinding.
-- Hij **werkt zichzelf bij** naar de versie die bij Stackpilot hoort (uit te zetten onder **Koppelingen → Agents en
+- Hij **werkt zichzelf bij** naar de versie die bij Stackpilot hoort (uit te zetten onder **Instellingen → Koppelingen → Agents en
   koppelen**).
 
 ## Een machine koppelen, stap voor stap
@@ -19,7 +19,7 @@ certificaat terug.
 
 1. Kies de klant in de bovenbalk en open de klantpagina.
 2. Klik op **Machine toevoegen** en kies wat het is: **Proxmox VE-node**, **server** of **werkplek**. (Je kunt ook
-   beginnen bij **Proxmox → Nodes → Node toevoegen**, **Servers → Server toevoegen** of **Koppelingen → Agents en
+   beginnen bij **Proxmox → Nodes → Node toevoegen**, **Servers → Server toevoegen** of **Instellingen → Koppelingen → Agents en
    koppelen**.)
 3. Stackpilot maakt een **koppelcode** (24 uur geldig) en toont één installatiecommando voor het juiste
    besturingssysteem.
@@ -54,7 +54,7 @@ vingerafdruk), dus een agent praat nooit met een verkeerde server.
 
 ## Vóór de eerste machine: het agentadres
 
-Controleer onder **Koppelingen → Agents en koppelen** het **adres voor agents**: de hostnaam waarmee agents poort 8443
+Controleer onder **Instellingen → Koppelingen → Agents en koppelen** het **adres voor agents**: de hostnaam waarmee agents poort 8443
 bereiken, bijvoorbeeld `stackpilot.example.com`. Achter Zoraxy is daarvoor een **Stream Proxy (TCP)** op 8443 nodig, zie
 [Installatie](../start/install.md#stap-3-achter-een-reverse-proxy-optioneel-aangeraden).
 

@@ -41,19 +41,19 @@ export function Spinner({ className }: { className?: string }) {
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 className="display text-[28px] leading-[34px]">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-[15px] text-muted">{description}</p>}
+    <div className="mb-3.5 flex flex-wrap items-end justify-between gap-3 comfy:mb-6 comfy:gap-4">
+      <div className="min-w-0 flex-1 basis-[420px]">
+        <h1 className="display text-[22px] leading-[28px] comfy:text-[28px] comfy:leading-[34px]">{title}</h1>
+        {description && <p className="mt-0.5 max-w-4xl text-[13.5px] leading-5 text-muted comfy:mt-1 comfy:max-w-3xl comfy:text-[15px] comfy:leading-6">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 lg:shrink-0">{actions}</div>}
     </div>
   );
 }
 
 export function EmptyState({ icon, title, children, action }: { icon?: ReactNode; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center px-6 py-12 text-center">
+    <div className="flex flex-col items-center px-6 py-8 text-center comfy:py-12">
       {icon && <div className="mb-3 grid size-12 place-items-center rounded-lg bg-sunken text-muted [&_svg]:size-6">{icon}</div>}
       <div className="font-bold">{title}</div>
       {children && <div className="mt-1 max-w-md text-sm text-muted">{children}</div>}
@@ -64,13 +64,13 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 
 export function Stat({ label, value, hint, tone, icon }: { label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-line bg-raised p-4 shadow-card">
-      <div className="flex items-center justify-between text-[13px] font-semibold text-muted">
+    <div className="rounded-[var(--d-radius)] border border-line bg-raised px-3.5 py-2.5 shadow-card comfy:p-4">
+      <div className="flex items-center justify-between gap-2 text-[12.5px] font-semibold text-muted comfy:text-[13px]">
         <span>{label}</span>
-        {icon && <span className={cn("grid size-8 place-items-center rounded-md [&_svg]:size-4", tone ? toneClass[tone] : "bg-sunken")}>{icon}</span>}
+        {icon && <span className={cn("grid size-6 shrink-0 place-items-center rounded-md [&_svg]:size-3.5 comfy:size-8 comfy:[&_svg]:size-4", tone ? toneClass[tone] : "bg-sunken")}>{icon}</span>}
       </div>
-      <div className="display mt-2 text-[26px] leading-8">{value}</div>
-      {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
+      <div className="display mt-0.5 text-[20px] leading-7 comfy:mt-2 comfy:text-[26px] comfy:leading-8">{value}</div>
+      {hint && <div className="truncate text-xs text-muted comfy:mt-1 comfy:whitespace-normal">{hint}</div>}
     </div>
   );
 }

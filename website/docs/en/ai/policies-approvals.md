@@ -25,7 +25,7 @@ Every tool has a risk level:
 
 ![Policies](../assets/images/policies.png)
 
-Open **Settings → Policies & guardrails**. For every risk level, and for single tools, choose **Run**, **Ask me** or **Block**:
+Open **AI gateway → Policies & tools → Policies & guardrails**. For every risk level, and for single tools, choose **Run**, **Ask me** or **Block**:
 
 - **Default policy**: for every customer and token.
 - **Per customer**: looser or stricter. A call that touches several customers gets the strictest outcome.
@@ -46,13 +46,13 @@ When a call needs approval:
 
 1. It is **not run**. The AI gets the answer *pending approval* with an id.
 2. You get a **mail** and a notification in the app (the badge in the top bar).
-3. Open **Today → Approvals**. The request shows the tool, who asked (which AI app or token, and which user), the
+3. Open **AI gateway → Approvals**. The request shows the tool, who asked (which AI app or token, and which user), the
    customer, the target, why it needs approval and the exact arguments.
 4. Add a note if you like (the AI sees it) and click **Approve and run** or **Reject**.
 5. After approval Stackpilot runs the call itself, with the rights of that connection. The AI reads the outcome.
 
 Requests that are not decided in time **expire** and nothing runs. How long the AI waits, when requests expire and who
-gets mail is set under **Settings → Policies & guardrails → Approvals & notifications**.
+gets mail is set under **AI gateway → Policies & tools → Policies & guardrails → Approvals & notifications**.
 
 ## The kill switch
 
@@ -62,7 +62,7 @@ resume. You can also pause one customer or one token.
 ## Seeing what happened
 
 - **Command center**: live AI activity of the last 24 hours.
-- **Settings → Sessions & audit**: AI calls grouped into sessions, with every call, its arguments, outcome and duration,
+- **AI gateway → Sessions & audit**: AI calls grouped into sessions, with every call, its arguments, outcome and duration,
   and whether it waited for approval or failed.
 - **Settings → Audit log**: every sign-in, change and action, by people and by AI, with user or token, target, IP and
   time.

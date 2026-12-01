@@ -1,6 +1,6 @@
 # Certificaten, firewall en VPN
 
-**Onderhoud → Certificaten & firewall** bewaakt drie dingen die meestal pas stukgaan als het te laat is.
+**Beheer → Beveiliging** bewaakt drie dingen die meestal pas stukgaan als het te laat is.
 
 ## Certificaten
 

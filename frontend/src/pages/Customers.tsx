@@ -137,9 +137,6 @@ export function CustomerPage() {
   const count = (n: number) => (n ? <span className="ml-1.5 rounded-full bg-sunken px-1.5 text-[11px] text-muted">{n}</span> : null);
   return (
     <>
-      <nav className="mb-1.5 text-[13px] text-muted" aria-label={t("cust.breadcrumb")}>
-        <Link to="/customers" className="hover:text-ink hover:underline">{t("cust.title")}</Link> / <span>{c.name}</span>
-      </nav>
       <PageHeader
         title={<span className="flex items-center gap-3"><EnvDot color={c.color} className="size-3.5" /> {c.name}</span>}
         description={

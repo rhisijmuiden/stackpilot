@@ -8,7 +8,7 @@ Voorbeelden: GitHub, een VoIP-systeem zoals Keystone, Home Assistant.
 
 ### Een server toevoegen
 
-1. Open **Koppelingen → MCP hub** en klik op **MCP-server toevoegen**. Voor GitHub is er een kant-en-klare optie.
+1. Open **AI-gateway → Gekoppelde AI → MCP hub** en klik op **MCP-server toevoegen**. Voor GitHub is er een kant-en-klare optie.
 2. Kies hoe Stackpilot hem bereikt:
     - **Streamable HTTP**, rechtstreeks of **via een agent** in het netwerk van de klant (zodat een server op hun LAN
       geen open poort nodig heeft);
@@ -31,6 +31,6 @@ Voorbeelden: GitHub, een VoIP-systeem zoals Keystone, Home Assistant.
 
 ## Toolcatalogus
 
-**Instellingen → Toolcatalogus** toont elke tool die je AI kan krijgen, van Stackpilot en van de hub, met het
+**AI-gateway → Beleid & tools → Toolcatalogus** toont elke tool die je AI kan krijgen, van Stackpilot en van de hub, met het
 risiconiveau. Zet losse tools of een hele hub-server **uit** voor alle koppelingen of voor één token. Een uitgezette tool
 wordt niet aan de AI getoond en aanroepen ervan worden geweigerd.

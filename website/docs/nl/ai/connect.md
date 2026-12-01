@@ -5,7 +5,7 @@ gebruiken. Na het koppelen kan je AI meer dan 230 Stackpilot-tools gebruiken, al
 [beleid](policies-approvals.md) dat jij instelt.
 
 **Het adres** is `https://<jouw adres>/mcp`. Je vindt het, met een kopieerknop, in het commandocentrum, onder
-**Koppelingen → Gekoppelde AI** en in **Help → Claude, ChatGPT of Copilot koppelen**.
+**AI-gateway → Gekoppelde AI** en in **Help → Claude, ChatGPT of Copilot koppelen**.
 
 !!! warning "Claude (web/app) en ChatGPT hebben een openbaar HTTPS-adres nodig"
     Ze maken verbinding vanuit hun eigen cloud, dus een lokaal of gewoon HTTP-adres bereiken ze niet. Publiceer
@@ -15,9 +15,9 @@ gebruiken. Na het koppelen kan je AI meer dan 230 Stackpilot-tools gebruiken, al
 ## Twee manieren van inloggen
 
 - **OAuth (aangeraden voor AI-apps).** De AI-app stuurt je naar Stackpilot, je logt in, vinkt de **rechten** (scopes)
-  aan en klikt op **Toegang toestaan**. Niets te kopiëren. De koppeling staat daarna onder **Koppelingen → Gekoppelde
+  aan en klikt op **Toegang toestaan**. Niets te kopiëren. De koppeling staat daarna onder **AI-gateway → Gekoppelde
   AI**, waar je hem tot een paar klanten beperkt of loskoppelt.
-- **API-token (voor scripts en tools zoals n8n).** Maak er een onder **Koppelingen → API-tokens → Nieuwe token**: kies de
+- **API-token (voor scripts en tools zoals n8n).** Maak er een onder **AI-gateway → Gekoppelde AI → API-tokens → Nieuwe token**: kies de
   scopes, een vervaldatum en eventueel de klanten. Het token (`mmn_…`) wordt één keer getoond. Stuur het mee als header
   `Authorization: Bearer mmn_…`.
 
@@ -109,7 +109,7 @@ De volledige lijst, met elke tool, staat in de [MCP-toolnaslag](../reference/mcp
 ## Een koppeling tot klanten beperken
 
 Een koppeling of token kan aan **alleen bepaalde klanten** gekoppeld worden. Hij ziet dan niets van de andere, en tools
-die op de hele app werken worden geweigerd. Stel dit in onder **Koppelingen → Gekoppelde AI** (per app), bij het maken
+die op de hele app werken worden geweigerd. Stel dit in onder **AI-gateway → Gekoppelde AI** (per app), bij het maken
 van een token, of op het tabblad **AI-toegang** van de klant.
 
 ## Wat je kunt vragen

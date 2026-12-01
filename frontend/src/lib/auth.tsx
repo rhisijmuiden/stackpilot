@@ -13,6 +13,11 @@ interface AuthCtx {
 
 const Ctx = createContext<AuthCtx>({ status: undefined, user: undefined, loading: true, refresh: async () => {} });
 
+/** Compact (default) or comfortable spacing, per browser. */
+export function applyDensity(density: string) {
+  document.documentElement.dataset.density = density === "comfortable" ? "comfortable" : "compact";
+}
+
 export function applyTheme(theme: string) {
   const root = document.documentElement;
   if (theme === "light" || theme === "dark") root.dataset.theme = theme;

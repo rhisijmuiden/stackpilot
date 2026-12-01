@@ -6,8 +6,10 @@ import { Toaster } from "sonner";
 import App from "./App";
 import "./i18n";
 import "./index.css";
-import { AuthProvider } from "./lib/auth";
+import { applyDensity, AuthProvider, localStorageGet } from "./lib/auth";
 import { CustomerProvider } from "./components/customers";
+
+applyDensity(localStorageGet("mmn-density") || "compact");
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false } },

@@ -6,7 +6,7 @@ servers (2016 and newer). Add one with **Servers → Add server** or **Add machi
 
 ## Per server
 
-Open **Environment → Servers** and click a server:
+Open **Infrastructure → Servers** and click a server:
 
 - **Health check** in one click: problems found, failed services, recent errors, busiest processes.
 - **Services**: systemd units or Windows services, start, stop, restart.
@@ -20,7 +20,7 @@ Open **Environment → Servers** and click a server:
 - **Log search** (**Servers → Log search**): search many servers at once, or ask for an overview of errors.
 - **Data copy** (**Servers → Data copy**): copy files or folders from one server to another. It goes agent to agent
   through Stackpilot, so the servers don't need to reach each other.
-- **Software & CVE** (**Maintenance → Updates & software**): which servers run a package, in which version, and are
+- **Software & CVE** (**Operations → Updates & patches**): which servers run a package, in which version, and are
   they affected by a vulnerability. See [Updates and software](../care/updates-software.md).
 
 ## Ask the AI

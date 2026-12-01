@@ -1,6 +1,6 @@
 # Kosten en licenties
 
-**Kennis & administratie → Kosten & licenties** laat zien wat elke klant je per maand kost, als basis voor je factuur,
+**Kennis → Kosten & licenties** laat zien wat elke klant je per maand kost, als basis voor je factuur,
 en bewaart alles met een prijs of een einddatum op één plek.
 
 ## Stap 1: de prijslijst invullen

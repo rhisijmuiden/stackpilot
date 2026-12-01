@@ -1,6 +1,6 @@
 # Change calendar
 
-**Maintenance → Change calendar** holds the planned maintenance and changes of every customer, and keeps the customer
+**Operations → Changes** holds the planned maintenance and changes of every customer, and keeps the customer
 informed with notices before and after.
 
 ## Plan a change

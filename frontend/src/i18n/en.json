@@ -143,7 +143,41 @@
     "software": "Software",
     "repos": "Repositories",
     "unifi_fabrics": "Fabrics",
-    "work": "Active work"
+    "work": "Active work",
+    "area": {
+      "today": "Today",
+      "customers": "Customers",
+      "infra": "Infrastructure",
+      "ops": "Operations",
+      "auto": "Automation",
+      "ai": "AI gateway",
+      "knowledge": "Knowledge",
+      "settings": "Settings",
+      "help": "Help"
+    },
+    "short": {
+      "today": "Today",
+      "customers": "Customers",
+      "infra": "Infra",
+      "ops": "Ops",
+      "auto": "Auto",
+      "ai": "AI",
+      "knowledge": "Knowledge",
+      "settings": "Settings",
+      "help": "Help"
+    },
+    "updates_patches": "Updates & patches",
+    "security_short": "Security",
+    "changes_short": "Changes",
+    "software_rollout": "Software & rollout",
+    "ai_connected": "Connected AI",
+    "ai_policies_tools": "Policies & tools",
+    "panel_collapse": "Collapse panel",
+    "panel_hint": "Show or hide this panel",
+    "clear_customer": "clear",
+    "breadcrumb": "Breadcrumb",
+    "connect_one": "Connect {{name}}",
+    "connect_many": "Connect {{count}} more"
   },
   "roles": {
     "admin": "Admin",
@@ -344,7 +378,10 @@
     "change_password": "Change password",
     "change_password_hint": "Other sessions are signed out.",
     "current_password": "Current password",
-    "password_changed": "Password changed"
+    "password_changed": "Password changed",
+    "density": "Layout",
+    "density_compact": "Compact",
+    "density_comfortable": "Comfortable"
   },
   "users": {
     "title": "Users",
@@ -2424,7 +2461,7 @@
     "fab_subtitle": "One Site Manager key per Fabric: every console of the customer through the cloud connector, without port forwards or agents.",
     "fab_add": "Add a Fabric key",
     "fab_how_title": "How it works",
-    "fab_how": "In UniFi Site Manager open the Fabric, go to API Keys and create a key with the Site Manager and Network scopes (the key must be made by the owner of the consoles). Add it under Integrations → UniFi consoles as Site Manager and switch on \"made inside a UniFi Fabric\". Stackpilot then finds the consoles and links them. Consoles need UniFi OS 5.0.9 or newer for the cloud connector.",
+    "fab_how": "In UniFi Site Manager open the Fabric, go to API Keys and create a key with the Site Manager and Network scopes (the key must be made by the owner of the consoles). Add it under Settings → Integrations → UniFi consoles as Site Manager and switch on \"made inside a UniFi Fabric\". Stackpilot then finds the consoles and links them. Consoles need UniFi OS 5.0.9 or newer for the cloud connector.",
     "fab_empty": "No Fabric keys yet",
     "fab_empty_text": "Add a Site Manager key that was made inside a UniFi Fabric to link all its consoles at once.",
     "fab_counts": "{{consoles}} consoles, {{linked}} linked · {{sites}} sites · {{devices}} devices",
@@ -6204,7 +6241,20 @@
     "fabrics_one": "{{count}} Fabric · {{consoles}} connections",
     "fabrics_other": "{{count}} Fabrics · {{consoles}} connections",
     "fabric_unlinked_one": "{{count}} console in a Fabric not linked",
-    "fabric_unlinked_other": "{{count}} consoles in a Fabric not linked"
+    "fabric_unlinked_other": "{{count}} consoles in a Fabric not linked",
+    "set_up": "Set up · {{count}}",
+    "not_linked": "Not connected yet · {{count}}",
+    "not_linked_hint": "hidden from the menu while you work in this customer",
+    "add": {
+      "proxmox": "Install the agent on a node",
+      "servers": "Install the agent on a server",
+      "workstations": "Roll out the agent to PCs",
+      "network": "Connect a UniFi console",
+      "m365": "Connect a Microsoft 365 tenant",
+      "software": "Link a repository",
+      "portal": "Invite someone to the portal",
+      "uptime": "Add an uptime check"
+    }
   },
   "intg": {
     "title": "Integrations",
@@ -6300,7 +6350,7 @@
       "s1_title": "The address of Stackpilot",
       "s1_text": "Your AI app connects to this MCP address. Copy it.",
       "s2_title": "Add it in the AI app",
-      "s2_text": "Claude: Settings → Connectors → Add custom connector. Paste the address and click Add, then Connect.\nOther apps or scripts: make an API token under Integrations → API tokens and use it as a bearer token.",
+      "s2_text": "Claude: Settings → Connectors → Add custom connector. Paste the address and click Add, then Connect.\nOther apps or scripts: make an API token under AI gateway → Connected AI → API tokens and use it as a bearer token.",
       "s3_title": "Sign in and choose the rights",
       "s3_text": "The app sends you to Stackpilot to sign in. Choose the scopes (what it may do) and which customers it may see.\nAfterwards you see the app under Connected AI, where you can change or revoke it.",
       "finish": "Check the connected app, or read the full guide under Help."
@@ -6533,5 +6583,35 @@
     "empty_title": "Nothing here",
     "empty": "No work matches this filter. Work Stackpilot runs by itself shows up here automatically; add a work item for longer work.",
     "footer_hint": "Click a work item to change its status, steps or next step. Other rows open the page where the work runs."
+  },
+  "inbox": {
+    "title": "Action needed",
+    "quiet": "All quiet",
+    "count_one": "{{count}} item",
+    "count_other": "{{count}} items",
+    "empty": "Nothing is waiting for you.",
+    "all_work": "All active work",
+    "item": {
+      "approvals_one": "{{count}} AI action waiting for approval",
+      "approvals_other": "{{count}} AI actions waiting for approval",
+      "tickets_one": "{{count}} ticket waiting for your reply",
+      "tickets_other": "{{count}} tickets waiting for your reply",
+      "runbooks_one": "{{count}} runbook waiting for input",
+      "runbooks_other": "{{count}} runbooks waiting for input",
+      "uptime_one": "{{count}} uptime check is down",
+      "uptime_other": "{{count}} uptime checks are down",
+      "certs_one": "{{count}} certificate expired or expiring soon",
+      "certs_other": "{{count}} certificates expired or expiring soon",
+      "vpn_one": "{{count}} watched VPN tunnel is down",
+      "vpn_other": "{{count}} watched VPN tunnels are down",
+      "firewall_one": "{{count}} firewall change to review",
+      "firewall_other": "{{count}} firewall changes to review",
+      "m365_one": "{{count}} Microsoft 365 risk (risky user or admin without MFA)",
+      "m365_other": "{{count}} Microsoft 365 risks (risky users or admins without MFA)",
+      "changes_one": "{{count}} warning in the change calendar",
+      "changes_other": "{{count}} warnings in the change calendar",
+      "costs_one": "{{count}} licence or contract needs attention",
+      "costs_other": "{{count}} licences or contracts need attention"
+    }
   }
 }

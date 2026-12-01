@@ -1,7 +1,7 @@
 # Workstations
 
 PCs and laptops are managed by the same agent as servers. When you pair one, choose **Workstation** (or **Add
-workstation** on the customer's Workstations tab). They appear under **Environment → Workstations**.
+workstation** on the customer's Workstations tab). They appear under **Infrastructure → Workstations**.
 
 ## Inventory
 

@@ -6,7 +6,7 @@ klantpagina; zie [Agents en koppelen](agents.md).
 
 ## Per server
 
-Open **Omgeving → Servers** en klik op een server:
+Open **Infrastructuur → Servers** en klik op een server:
 
 - **Gezondheidscheck** met één klik: gevonden problemen, gestopte services, recente fouten, drukste processen.
 - **Services**: systemd-units of Windows-services, starten, stoppen, herstarten.
@@ -20,7 +20,7 @@ Open **Omgeving → Servers** en klik op een server:
 - **Logs zoeken** (**Servers → Logs zoeken**): zoek op veel servers tegelijk, of vraag een overzicht van fouten.
 - **Data kopiëren** (**Servers → Data kopiëren**): kopieer bestanden of mappen van de ene server naar de andere. Dat gaat
   van agent naar agent via Stackpilot, dus de servers hoeven elkaar niet te kunnen bereiken.
-- **Software & CVE** (**Onderhoud → Updates & software**): welke servers draaien een pakket, in welke versie, en zijn ze
+- **Software & CVE** (**Beheer → Updates & patches**): welke servers draaien een pakket, in welke versie, en zijn ze
   kwetsbaar? Zie [Updates en software](../care/updates-software.md).
 
 ## Vraag het de AI
