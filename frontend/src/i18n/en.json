@@ -1975,7 +1975,9 @@
     "server": "Server",
     "server_hint": "A Linux server with the Stackpilot agent. The code goes to the directory below, as root.",
     "server_no_snapshot": "A server has no snapshots: a failed deploy is not rolled back automatically. Test on the test channel first.",
-    "rights_hint": "Only repositories that are released for the customer of this container or server can be deployed. Manage this under"
+    "rights_hint": "Only repositories that are released for the customer of this container or server can be deployed. Manage this under",
+    "link_customer": "Link the repository to this customer if it isn't yet",
+    "link_customer_hint": "Releases the repository for the customer of the chosen container or server (may deploy), so you don't have to do that in Repositories first."
   },
   "srv": {
     "title": "Servers",
@@ -6378,7 +6380,7 @@
     "search": "Search repositories…",
     "empty": "No repositories in the library yet",
     "none_match": "No repositories match",
-    "empty_hint": "Add repositories from GitHub or create a new one. Repositories you deployed before are added automatically.",
+    "empty_hint": "Connect a GitHub token: every repository it can see is added here automatically. Repositories you deployed before are added too.",
     "repository": "Repository",
     "kind": "Kind",
     "customers": "Customers",
@@ -6435,7 +6437,19 @@
     "gitignore": ".gitignore",
     "gitignore_none": "None",
     "created": "{{name}} created",
-    "linked": "Linked"
+    "linked": "Linked",
+    "sync_now": "Sync now",
+    "sync_done": "Synced: {{added}} new, {{total}} in the library",
+    "sync_auto": "Every repository of your GitHub accounts is added automatically, every {{minutes}} minutes and right after you add a token.",
+    "sync_last": "Last sync {{when}}",
+    "sync_never": "Not synced yet",
+    "sync_failed": "Sync failed",
+    "sync_count_one": "{{count}} repository",
+    "sync_count_other": "{{count}} repositories",
+    "unlinked": "Not linked yet",
+    "archived": "Archived",
+    "missing": "Gone from GitHub",
+    "deploy": "Deploy"
   },
   "work": {
     "title": "Active work",

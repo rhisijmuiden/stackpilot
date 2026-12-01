@@ -38,6 +38,7 @@ Stackpilot is built in phases. Each phase is one pull request and one minor rele
 | – | v0.26.0 | Customer overview with a tile for everything linked and "what is not set up yet"; Integrations page with step-by-step guides (GitHub, Microsoft 365, UniFi, MCP servers, AI apps, agents, mail, app backups); view the customer portal as a customer (read only); portal settings moved to Settings |
 | – | v0.27.0 | Software library: several GitHub tokens with expiry warnings, repositories (product, customer-specific, tooling) linked to customers with rights to deploy and for the AI, a repositories × customers matrix, creating repositories on GitHub from Stackpilot, deployments onto Linux servers |
 | – | v0.30.0 | Active work: one page (and the MCP tool `list_active_work`) with everything that runs, waits or is planned per customer as "[Customer] - Task" (scheduled tasks and runs, runbooks, data transfers, agent jobs, deployments, approvals, changes, recovery), plus work items for longer work such as a disk or mail migration (`save_work_item`, scope `work`) |
+| – | v0.31.0 | Software library: every repository of the connected GitHub accounts is added automatically (right after a token is added, then every 15 minutes, and with **Sync now** / `sync_github_repos`), unlinked until you link it to a customer; archived and gone-from-GitHub are marked, never removed. **Deploy** from a library row, and a new deployment can link the repository to the target's customer in the same step (`link_customer`) |
 
 ## What each phase added
 

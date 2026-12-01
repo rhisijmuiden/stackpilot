@@ -13,6 +13,7 @@ class FakeGitHub:
     def __init__(self):
         self.created: list[tuple[str, dict]] = []
         self.refs: list[dict] = []
+        self.listing: list[dict] | None = None  # overrides GET /user/repos
 
     async def __call__(self, method, path, token, *, params=None, json=None):
         h = httpx.Headers({})
@@ -26,6 +27,8 @@ class FakeGitHub:
         if path == "/user/orgs":
             return [{"login": "rhisijmuiden"}], h
         if path == "/user/repos" and method == "GET":
+            if self.listing is not None:
+                return self.listing, h
             return [{"full_name": "rhis/camview", "private": True, "default_branch": "main", "description": "Cams"},
                     {"full_name": "rhis/klantportaal", "private": True, "default_branch": "main"}], h
         if method == "POST" and path in ("/user/repos", "/orgs/rhisijmuiden/repos"):
@@ -119,7 +122,10 @@ async def test_library_rights_and_isolation(admin_client, gh):
     assert "rhis/camview" in names and "rhisijmuiden/a-portal" not in names
     assert [x["customer_id"] for x in next(x for x in only_b if x["full_name"] == "rhis/camview")["access"]] == [b["id"]]
     remote = {x["full_name"]: x for x in (await c.get("/api/github/remote")).json()}
-    assert remote["rhis/camview"]["in_library"] is True and remote["rhis/klantportaal"]["in_library"] is False
+    # Adding the token put every repository it sees in the library, linked to nobody.
+    assert remote["rhis/camview"]["in_library"] is True and remote["rhis/klantportaal"]["in_library"] is True
+    kp = lib["rhis/klantportaal"]
+    assert kp["access"] == [] and kp["source"] == "sync" and kp["kind"] == "product"
 
     # Deploy rights: a Linux server of B may not get camview (can_deploy off) nor A's repository.
     srv_b = await _machine(b["id"], "soft-b-srv01")
@@ -193,3 +199,83 @@ async def test_mcp_tools_for_repositories(admin_client, client, gh):
     data, err = await _call(c, tok, "list_software_repos", {"customer": "Soft MCP"})
     assert err is None, err
     assert {x["full_name"] for x in data} == {"rhis/mcp-made", "rhis/klantportaal"}
+    gh.listing = [{"full_name": "rhis/klantportaal", "private": True, "default_branch": "main"},
+                  {"full_name": "rhis/mcp-later", "private": True, "default_branch": "main"}]
+    data, err = await _call(c, tok, "sync_github_repos", {})
+    assert err is None, err
+    assert data["added"] == ["rhis/mcp-later"]
+    data, err = await _call(c, tok, "list_software_repos", {"unlinked": True})
+    assert err is None, err
+    names = {x["full_name"] for x in data}
+    assert "rhis/mcp-later" in names and "rhis/mcp-made" not in names and "rhis/klantportaal" not in names
+
+
+async def test_sync_all_repositories(admin_client, gh):
+    """v0.31.0: every repository of every token lands in the library, also new ones, and stays there."""
+    c = admin_client
+    for x in (await c.get("/api/github/accounts")).json():
+        await c.delete(f"/api/github/accounts/{x['id']}")
+    gh.listing = [{"full_name": "rhis/sync-one", "private": True, "default_branch": "main",
+                   "pushed_at": "2026-11-30T10:00:00Z", "html_url": "https://github.com/rhis/sync-one"},
+                  {"full_name": "rhis/sync-old", "private": False, "default_branch": "master", "archived": True}]
+    acc = (await c.post("/api/github/accounts", json={"token": "github_pat_sync"})).json()
+    assert acc["auto_sync"] is True
+    lib = {x["full_name"]: x for x in (await c.get("/api/repos")).json()}
+    one = lib["rhis/sync-one"]
+    assert one["access"] == [] and one["source"] == "sync" and one["pushed_at"].startswith("2026-11-30")
+    assert lib["rhis/sync-old"]["archived"] is True and lib["rhis/sync-old"]["default_branch"] == "master"
+    st = (await c.get("/api/repos/sync")).json()
+    assert st["interval_minutes"] == 15 and st["accounts"][0]["repo_count"] == 2 and st["last_sync"]
+
+    # Link one to a customer: the next sync keeps kind, rights and notes.
+    cust = (await c.post("/api/customers", json={"name": "Sync Klant"})).json()
+    r = await c.put(f"/api/repos/{one['id']}/access", json={"customers": [{"customer_id": cust["id"]}]})
+    assert r.status_code == 200, r.text
+    await c.put(f"/api/repos/{one['id']}", json={"kind": "tooling", "notes": "eigen notitie"})
+
+    # A new repository on GitHub comes in; one that is gone is marked missing, not removed.
+    gh.listing = [{"full_name": "rhis/sync-one", "private": True, "default_branch": "main", "description": "nieuw"},
+                  {"full_name": "rhis/sync-new", "private": True, "default_branch": "main"}]
+    res = (await c.post("/api/repos/sync")).json()
+    assert res["added"] == ["rhis/sync-new"] and res["missing"] == ["rhis/sync-old"]
+    lib = {x["full_name"]: x for x in (await c.get("/api/repos")).json()}
+    one = lib["rhis/sync-one"]
+    assert one["kind"] == "tooling" and one["notes"] == "eigen notitie" and one["description"] == "nieuw"
+    assert [a["customer_id"] for a in one["access"]] == [cust["id"]]
+    assert lib["rhis/sync-old"]["missing"] is True
+    # It comes back when GitHub shows it again.
+    gh.listing.append({"full_name": "rhis/sync-old", "private": False, "default_branch": "master"})
+    res = (await c.post("/api/repos/sync")).json()
+    assert res["back"] == ["rhis/sync-old"] and res["added"] == []
+
+    # The scheduled sync skips tokens with automatic sync off.
+    r = await c.put(f"/api/github/accounts/{acc['id']}", json={"auto_sync": False})
+    assert r.json()["auto_sync"] is False
+    gh.listing = []
+    from mmn.services import github_library as gl
+
+    await gl.sync_job()
+    lib = {x["full_name"]: x for x in (await c.get("/api/repos")).json()}
+    assert lib["rhis/sync-new"]["missing"] is False
+
+    # A synced but unlinked repository can be deployed with link_customer: it is linked on the spot.
+    srv = await _machine(cust["id"], "sync-srv01")
+    body = {"name": "sync-new", "repo": "rhis/sync-new", "target": "server", "node_id": srv, "deploy_cmd": "make"}
+    r = await c.post("/api/deployments", json=body)
+    assert r.status_code == 400 and "not released" in r.text
+    r = await c.post("/api/deployments", json={**body, "link_customer": True})
+    assert r.status_code == 201, r.text
+    lib = {x["full_name"]: x for x in (await c.get("/api/repos")).json()}
+    assert [a["customer_id"] for a in lib["rhis/sync-new"]["access"]] == [cust["id"]]
+
+    from mmn.db import sessionmaker
+    from mmn.models import Deployment, Node
+
+    async with sessionmaker()() as db:
+        await db.delete(await db.get(Deployment, r.json()["id"]))
+        await db.delete(await db.get(Node, srv))
+        await db.commit()
+    for x in lib.values():
+        if x["full_name"].startswith("rhis/sync-"):
+            await c.delete(f"/api/repos/{x['id']}")
+    await c.delete(f"/api/github/accounts/{acc['id']}")

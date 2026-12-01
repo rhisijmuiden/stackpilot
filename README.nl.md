@@ -15,7 +15,7 @@
   <a href="https://github.com/rhisijmuiden/stackpilot/releases/latest"><img alt="Laatste release" src="https://img.shields.io/github/v/release/rhisijmuiden/stackpilot?label=release&color=14223D"></a>
   <a href="https://github.com/rhisijmuiden/stackpilot/actions/workflows/release.yml"><img alt="Release build" src="https://img.shields.io/github/actions/workflow/status/rhisijmuiden/stackpilot/release.yml?label=build"></a>
   <img alt="Debian 13" src="https://img.shields.io/badge/draait%20op-Debian%2013-FF6B57">
-  <img alt="MCP-tools" src="https://img.shields.io/badge/MCP--tools-239-9CC3FF">
+  <img alt="MCP-tools" src="https://img.shields.io/badge/MCP--tools-240-9CC3FF">
   <img alt="Engels en Nederlands" src="https://img.shields.io/badge/talen-EN%20%7C%20NL-F6F7FB">
   <a href="https://rhisijmuiden.github.io/stackpilot/nl/"><img alt="Helpsite" src="https://img.shields.io/badge/help-rhisijmuiden.github.io%2Fstackpilot-14223D"></a>
 </p>
@@ -78,7 +78,7 @@ AI-acties.
 | | |
 | --- | --- |
 | 🤖 **AI-gateway** | Commandocentrum, goedkeuringen-inbox (app + mail), beleid per risiconiveau, klant en token, onderhoudsvensters, noodknop, AI-sessies en activiteitenlog. |
-| 🧰 **239 MCP-tools** | Logs lezen, services herstarten, commando's uitvoeren, patchen, VM's, netwerk, HA, deploys en UniFi beheren, alles via één endpoint met OAuth 2.1 of API-tokens. [Volledige lijst](docs/mcp-tools.md). |
+| 🧰 **240 MCP-tools** | Logs lezen, services herstarten, commando's uitvoeren, patchen, VM's, netwerk, HA, deploys en UniFi beheren, alles via één endpoint met OAuth 2.1 of API-tokens. [Volledige lijst](docs/mcp-tools.md). |
 | 💻 **Werkplekken** | Pc's en laptops per klant: hardware, OS, aangemelde gebruiker, geïnstalleerde software, schijven en SSD-slijtage, Windows Update-geschiedenis, Defender, BitLocker/LUKS, firewall, TPM, een beveiligingsstatus, en acties op afstand (Defender-scan, definities bijwerken, groepsbeleid vernieuwen, bericht, afmelden). |
 | 📄 **Maandrapporten** | Eén rapport per klant per maand (PDF en HTML): uitgevoerde werkzaamheden met duur en resultaat, beschikbaarheid, incidenten, updates, Proxmox-back-ups, beveiliging van werkplekken, AI-acties en aanbevelingen, op een vaste dag gemaild naar de klant of op verzoek gemaakt. |
 | 🏢 **Klanten** | Klantkiezer, klantpagina met Proxmox, servers, werkplekken, netwerk en AI-toegang, contactpersonen, notities voor de AI, onderhoudsvenster, SLA en een optimalisatiescan. |
@@ -97,7 +97,7 @@ AI-acties.
 | 🧭 **Navigatie & koppelingen** | Een bovenbalk met klantkiezer (de hele app volgt de klant die je kiest), zoeken met Ctrl+K en goedkeuringen; een klantoverzicht met een tegel voor alles wat gekoppeld is en *wat er nog niet ingericht is*; een pagina Koppelingen met stap-voor-stap-uitleg voor GitHub, Microsoft 365, UniFi, MCP-servers, AI-apps, agents, mail en back-ups; het klantportaal bekijken zoals de klant het ziet. |
 | 💶 **Kosten & licenties** | Wat elke klant per maand kost als basis voor de facturatie: resources en machines volgens je prijslijst, Microsoft 365-licenties, contracten, licenties en hardware, met een pdf/csv-overzicht per maand en waarschuwingen voordat een contract, licentie of garantie afloopt of opgezegd moet worden. |
 | ⏱️ **Geplande taken & Proxmox-onderhoud** | Updates van containers en nodes, template-sync of een eigen bash/PowerShell-script op een cron-schema, met snapshot vooraf, rollback en mailrapport. **Proxmox-onderhoud** patcht clusters node voor node: checks vooraf, machines verplaatst of netjes afgesloten, herstarten in de Proxmox-opstartvolgorde, checks achteraf, en per klant een tijdlijnrapport in gewone taal. |
-| 📦 **Softwarebibliotheek & deployments** | Meerdere GitHub-tokens (één per eigenaar, met waarschuwing voor het verlopen), repositories als product, klantspecifiek of tooling, gekoppeld aan klanten met rechten om uit te rollen en voor de AI, een matrix van repositories × klanten, nieuwe repositories aanmaken vanuit Stackpilot, en uitrollen in een container of op een Linux-server (prod/test-branch, bij elke push of door te pollen, snapshot vooraf in containers). |
+| 📦 **Softwarebibliotheek & deployments** | Alle repositories van je GitHub-accounts automatisch in de bibliotheek (ook nieuwe), meerdere GitHub-tokens (één per eigenaar, met waarschuwing voor het verlopen), repositories als product, klantspecifiek of tooling, gekoppeld aan klanten met rechten om uit te rollen en voor de AI, een matrix van repositories × klanten, nieuwe repositories aanmaken vanuit Stackpilot, en uitrollen in een container of op een Linux-server (prod/test-branch, bij elke push of door te pollen, snapshot vooraf in containers). |
 | 🌅 **Nachtelijke controle & ochtendsamenvatting** | Elke nacht wordt elke klant gecontroleerd: updates, beveiligingsupdates met de CVE's die ze verhelpen, volle schijven, verlopende certificaten, mislukte of ontbrekende back-ups en de optimalisatiescan. 's Ochtends één samenvatting in de app en per mail, met wat nieuw en opgelost is, en voorstellen die je met één klik goedkeurt; wijzigingen wachten op het onderhoudsvenster van de klant. |
 | 📒 **Runbooks** | Vaste procedures per klant of voor iedereen (server patchen, nieuwe medewerker, nieuw project via GitHub, service herstarten) die Stackpilot stap voor stap uitvoert met zijn eigen tools: goedkeuring per stap waar het beleid of het runbook dat zegt, wachten op het onderhoudsvenster, handmatige stappen voor een persoon of de AI, en elke stap in het auditlog. Bewerken in de app, of de AI start ze via MCP. |
 | 💓 **Automatisch herstel** | Bekende problemen lossen zichzelf op binnen het beleid: een gestopte service wordt herstart, een volle schijf opgeruimd, een offline agent in een VM of container teruggebracht. Regels per klant koppelen een alert of een nachtelijke bevinding aan een runbook; het probleem moet echt weg zijn voordat het als opgelost telt. Afkoeltijd, een maximum aantal pogingen, een limiet per uur, een stroomonderbreker en één noodknop; een Proxmox VE-node wordt nooit herstart. Resultaten in de app, per mail, in de ochtendsamenvatting en in het maandrapport. |
@@ -194,7 +194,7 @@ zie **[installatie](docs/install.md)** (Engels).
 | --- | --- |
 | **[Helpsite](https://rhisijmuiden.github.io/stackpilot/nl/)** | Hoe alles werkt, stap voor stap, in gewone taal (Nederlands en Engels) |
 | [Functiegids](docs/features.md) | Elk onderdeel van de app, pagina voor pagina |
-| [MCP-toolreferentie](docs/mcp-tools.md) | Alle 239 tools met risiconiveau, scope en parameters (gegenereerd uit de code) |
+| [MCP-toolreferentie](docs/mcp-tools.md) | Alle 240 tools met risiconiveau, scope en parameters (gegenereerd uit de code) |
 | [Installatie](docs/install.md) | Installeren, upgraden, reverse proxy (Zoraxy), agents, bestandslocaties, ontwikkelen |
 | [Architectuur](docs/architecture.md) | Onderdelen, agentprotocol, beveiligingsmodel |
 | [Releasegeschiedenis](docs/history.md) | Wat elke fase en release toevoegde |
@@ -227,6 +227,7 @@ zie **[installatie](docs/install.md)** (Engels).
 | – | **Softwarebibliotheek**: meerdere GitHub-tokens, repositories met rechten per klant, repositories aanmaken, uitrollen op Linux-servers | ✅ Klaar (v0.27.0) |
 | – | **Veeam Backup & Replication**: herstelpunten gekoppeld aan machines | ✅ Klaar (v0.28.0) |
 | – | **UniFi Fabrics**: één Site Manager-sleutel per Fabric, consoles gekoppeld via de cloudconnector | ✅ Klaar (v0.29.0) |
+| – | **Alle GitHub-repositories automatisch in de bibliotheek**, later aan klanten koppelen en vanuit de bibliotheek uitrollen | ✅ Klaar (v0.31.0) |
 
 Wat elke release toevoegde: [releasegeschiedenis](docs/history.md) (Engels).
 
