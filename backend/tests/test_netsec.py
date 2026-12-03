@@ -391,12 +391,15 @@ async def test_netsec_flow(admin_client, client, monkeypatch):
     async with sessionmaker()() as db:
         rows = list((await db.execute(select(Certificate).where(Certificate.node_id == lin))).scalars())
         assert [r.common_name for r in rows] == ["web.example.nl"]
-    fake.out[(lin, "linux_certs")] = LINUX_OUT.replace("AA:BB:CC", "AA:BB:DD").split("BEGIN\t/etc/pve")[0]
+    # Renewed, but still inside the warning period (relative to today, so the test does not age).
+    renewed = datetime.now(UTC).replace(microsecond=0) + timedelta(days=10)
+    fake.out[(lin, "linux_certs")] = LINUX_OUT.replace("AA:BB:CC", "AA:BB:DD").replace(
+        "Dec  1 10:00:00 2026 GMT", renewed.strftime("%b %d %H:%M:%S %Y GMT")).split("BEGIN\t/etc/pve")[0]
     await certs.scan_node(lin)
     async with sessionmaker()() as db:
         row = (await db.execute(select(Certificate).where(Certificate.node_id == lin))).scalar_one()
         assert row.fingerprint == "AABBDD" and row.renewed_at is not None and row.previous_not_after is not None
-        assert row.not_after.year == 2026 and row.not_after.month == 12
+        assert row.not_after == renewed
 
     # Firewall: the first read is the baseline; a change is a diff to review.
     srcs = (await c.get(f"/api/netsec/firewall/sources?customer_id={cid}")).json()
