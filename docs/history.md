@@ -40,6 +40,7 @@ Stackpilot is built in phases. Each phase is one pull request and one minor rele
 | – | v0.30.0 | Active work: one page (and the MCP tool `list_active_work`) with everything that runs, waits or is planned per customer as "[Customer] - Task" (scheduled tasks and runs, runbooks, data transfers, agent jobs, deployments, approvals, changes, recovery), plus work items for longer work such as a disk or mail migration (`save_work_item`, scope `work`) |
 | – | v0.31.0 | Software library: every repository of the connected GitHub accounts is added automatically (right after a token is added, then every 15 minutes, and with **Sync now** / `sync_github_repos`), unlinked until you link it to a customer; archived and gone-from-GitHub are marked, never removed. **Deploy** from a library row, and a new deployment can link the repository to the target's customer in the same step (`link_customer`) |
 | – | v0.32.0 | Navigation 2.0: a narrow rail with seven areas (Today, Customers, Infrastructure, Operations, Automation, AI gateway, Knowledge, plus Settings and Help) and a collapsible panel with the pages of the current area; "Action needed" in the top bar gathers approvals, tickets, runbook input, uptime, certificates, VPN, firewall, Microsoft 365, changes and costs; breadcrumbs on every page; while working in a customer the menu hides what is not set up there and links to the customer overview, which splits "Set up" from "Not connected yet"; compact layout by default with "Comfortable" in the account menu |
+| – | v0.33.0 | MCP 2.0: tool profiles per AI connection (areas, read only) and a tool list filtered by scopes, compact schemas, titles and hints, short instructions with a guide per area (`get_guide`), output schemas, paged lists, five prompts, `get_job` and waiting for approvals, MCP 2026-07-28, OAuth Client ID Metadata Documents, CI quality checks and 10 evaluation questions |
 
 ## What each phase added
 
@@ -270,6 +271,17 @@ No agent update is needed.
 cloud connector at the customer, new and removed consoles reported, every console counted once, and clear errors for
 keys not made by the owner and consoles the connector cannot reach. New page UniFi → Fabrics, a Fabric line on the
 customer tile and the MCP tools `list_unifi_fabrics` and `sync_unifi_fabric`. No agent update is needed.
+
+**v0.33.0** is MCP 2.0: a connection only sees the tools it has the scopes for, and a **tool profile** per AI
+connection or token (Everything, Daily management, Infrastructure, Network, Backup and restore, Service desk,
+Microsoft 365 or custom areas, optionally read only) cuts the tool list from about 55,000 tokens to as little as
+9,000. Tool schemas are sent in compact form, every tool has a title and correct hints (openWorldHint for internet
+services and commands), short instructions with a guide per area (`get_guide`), 30 tools describe their output
+(outputSchema), lists come in pages (`limit`, `cursor`), five prompts (morning round, customer check, plan
+maintenance, investigate an incident, backup check), `get_job` follows every background job and can wait for it,
+`get_approval` can wait for a decision, MCP 2026-07-28 (stateless, `server/discover`, cache hints), OAuth Client ID
+Metadata Documents and `iss` in the authorization response. CI checks the tool list (areas, titles, description
+length, paging, output schemas, token budget) and `evals/` has 10 evaluation questions. No agent update is needed.
 
 Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1, v0.29.1) are listed on the releases page. v0.27.1: the
 Windows agent marks its own restart after a self-update (event 7031) as expected in the event log, and a command

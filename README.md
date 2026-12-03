@@ -235,6 +235,7 @@ see **[installation](docs/install.md)**.
 | – | **UniFi Fabrics**: one Site Manager key per Fabric, consoles linked through the cloud connector | ✅ Done (v0.29.0) |
 | – | **All GitHub repositories in the library automatically**, linked to customers later and deployable from the library | ✅ Done (v0.31.0) |
 | – | **Navigation 2.0**: a rail with seven areas and a panel with their pages, "Action needed" in the top bar, breadcrumbs, a menu per customer that only shows what is set up, and a compact layout | ✅ Done (v0.32.0) |
+| – | **MCP 2.0**: tool profiles per AI connection (only the areas it needs, or read only), compact tool list, guides per area, prompts, paged lists, output schemas, `get_job`, MCP 2026-07-28 and OAuth CIMD | ✅ Done (v0.33.0) |
 
 What every release added: [release history](docs/history.md).
 

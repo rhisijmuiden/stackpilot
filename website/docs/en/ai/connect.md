@@ -1,7 +1,7 @@
 # Connect your AI
 
 Stackpilot has a built-in **MCP server**. MCP (Model Context Protocol) is the standard way AI apps use tools. Once
-connected, your AI can use more than 230 Stackpilot tools, always within the [policies](policies-approvals.md) you
+connected, your AI can use more than 240 Stackpilot tools, always within the [policies](policies-approvals.md) you
 set.
 
 **The address** is `https://<your address>/mcp`. You find it, with a copy button, in the command center, under
@@ -73,7 +73,9 @@ set.
     The server follows the MCP standard:
 
     - **Transport**: Streamable HTTP at `/mcp`.
-    - **OAuth 2.1**: discovery at `/.well-known/oauth-protected-resource`, dynamic client registration and PKCE.
+    - **Protocol**: MCP 2025-11-25 and 2026-07-28 (stateless: no sessions, `server/discover`, cached tool lists).
+    - **OAuth 2.1**: discovery at `/.well-known/oauth-protected-resource`, dynamic client registration or a Client ID
+      Metadata Document (an https URL as `client_id`), PKCE, and `iss` in the authorization response.
     - **Or a token**: header `Authorization: Bearer mmn_…`.
 
     ```bash
@@ -86,7 +88,8 @@ set.
 
 ## Scopes: what a connection may touch
 
-A scope is a group of tools. A connection only sees the tools of the scopes you ticked; *read* is the default. Only
+A scope is a group of tools. A connection only sees (in its tool list) the tools of the scopes you ticked; *read* is
+the default. Only
 admins can give out the more powerful scopes.
 
 | Area | Scopes |
@@ -103,6 +106,39 @@ admins can give out the more powerful scopes.
 | Other MCP servers | `hub` |
 
 The full list, with every tool, is in the [MCP tool reference](../reference/mcp-tools.md).
+
+## Tool profile: only the tools a connection needs
+
+Every tool an AI can use is loaded at the start of every conversation. All Stackpilot tools together are about
+46,000 tokens: that makes the AI slower and more expensive, and with more tools it picks the wrong one more often. A
+**tool profile** gives a connection only the areas it needs:
+
+| Profile | Areas |
+| --- | --- |
+| **Everything** | every tool the scopes allow (the default) |
+| **Daily management** | Proxmox VE, servers and workstations, backups, automation, service desk and knowledge |
+| **Infrastructure** | Proxmox VE, servers, network and backups |
+| **Network** | Proxmox networking and SDN, UniFi, doors, certificates, firewall and VPN |
+| **Backup and restore** | backups and Proxmox VE |
+| **Service desk** | tickets, changes, reports, costs, documentation and server diagnosis |
+| **Microsoft 365** | Microsoft 365 and documentation |
+| **Custom** | the areas you pick |
+
+The core (customers, overview, morning summary, alerts, active work, approvals and jobs) is always included.
+**Read only** leaves out every tool that changes something. The picker shows how many tools and about how many tokens
+each choice costs. Set it when you make a token, by clicking the profile in the token list, or with **Tool profile**
+next to an app under **AI gateway → Connected AI**. A tool outside the profile is not shown to the AI and is refused
+if it calls it anyway. The scopes still apply on top.
+
+## Guides, prompts and long jobs
+
+- **Guides**: the AI gets short instructions and reads the guide of an area (`get_guide`, for example *network* or
+  *backup*) before it starts working there.
+- **Prompts**: ready-made routines your AI app can show as commands: *Morning round*, *Customer check*, *Plan
+  maintenance*, *Investigate an incident* and *Backup check*.
+- **Long jobs and approvals**: updates, backups, transfers and runs answer with an id; the AI follows them with
+  `get_job` and can wait up to a minute for the result (`wait_seconds`), also for an approval (`get_approval`).
+- **Lists come in pages** (`limit`, `cursor`), so a large customer does not fill the AI's memory.
 
 ## Limit a connection to customers
 
