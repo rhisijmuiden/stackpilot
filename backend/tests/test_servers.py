@@ -158,7 +158,7 @@ async def test_servers_section(admin_client, client, live_server):  # noqa: F811
         by = {s["name"]: s for s in o["servers"]}
         assert by["www1"]["kind"] == "linux" and by["dc01"]["kind"] == "windows"
         assert set(by["dc01"]["attention"]) == {"failed_services", "disk_full"}
-        assert o["totals"]["windows"] == 1 and o["totals"]["linux"] == 1 and o["totals"]["attention"] == 1
+        assert o["totals"]["windows"] == 1 and o["totals"]["linux"] == 1 and o["totals"]["attention"] == 1, o
         # The Proxmox pages do not show the standalone servers.
         px = (await c.get("/api/proxmox/overview")).json()
         assert not {"www1", "dc01"} & {n["name"] for n in px["nodes"]}
@@ -234,6 +234,8 @@ async def test_servers_section(admin_client, client, live_server):  # noqa: F811
             data = res.get("structuredContent") or (json.loads(res["content"][0]["text"]) if res["content"] else None)
             if isinstance(data, dict) and set(data) == {"result"}:
                 data = data["result"]
+            if isinstance(data, dict) and "next_cursor" in data and "items" in data:
+                data = data["items"]  # a paged list
             return res, data
 
         res, data = await call("list_servers", {"os": "windows"})

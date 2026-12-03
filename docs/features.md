@@ -236,11 +236,21 @@ not shown to the AI and calls are refused (stored as a "block" rule, so it also 
 
 ### The MCP server
 
-- Endpoint `https://<your address>/mcp`, Streamable HTTP.
-- **OAuth 2.1** with dynamic client registration and PKCE for Claude, ChatGPT and VS Code, or a personal **API token**
-  for scripts.
-- **240 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
+- Endpoint `https://<your address>/mcp`, Streamable HTTP, MCP 2025-11-25 and 2026-07-28 (stateless, `server/discover`,
+  private cache hints of one minute on the lists).
+- **OAuth 2.1** with dynamic client registration or a Client ID Metadata Document, PKCE and `iss` in the authorization
+  response, for Claude, ChatGPT and VS Code, or a personal **API token** for scripts.
+- **242 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
   and the gateway itself. See the **[MCP tool reference](mcp-tools.md)**.
+- A connection only sees the tools of its scopes, its customers and its **tool profile** (areas such as Network or
+  Backup and restore, optionally read only; set per token and per connected AI app). The picker shows the tools and
+  tokens each choice costs: from about 46,000 tokens for everything to about 9,000 for Microsoft 365.
+- Compact schemas, a title and correct hints on every tool, output schemas on the 30 most used tools, lists in pages
+  (`limit`, `cursor`), short instructions plus a guide per area (`get_guide`, resource `stackpilot://guide/<area>`),
+  five prompts (morning round, customer check, plan maintenance, investigate an incident, backup check), and
+  `get_job` / `get_approval` with `wait_seconds` so the AI waits for a job or decision instead of asking again.
+- `backend/tests/test_mcp_quality.py` guards the tool list in CI (area, title, description length, paging, output
+  schemas, token budget); `evals/` holds 10 evaluation questions to measure tool choice with a real AI.
 - Destructive tools require confirmation of the exact target, commands and service actions need a stated reason, and
   network changes can be tried as a dry run first.
 - **Help → What the MCP can do** lists everything in the app; **Help → Connect Claude, ChatGPT or Copilot** has

@@ -26,6 +26,8 @@ async def _call(client, token, name, args, id_=10):
     data = res.get("structuredContent") or json.loads(res["content"][0]["text"])
     if isinstance(data, dict) and list(data) == ["result"]:
         data = data["result"]
+    if isinstance(data, dict) and "items" in data and "next_cursor" in data:
+        data = data["items"]  # one page of a list tool
     return data, None
 
 

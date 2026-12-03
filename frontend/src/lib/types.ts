@@ -155,6 +155,7 @@ export interface ApiToken {
   last_used_at: string | null;
   kind: string;
   last_client: ClientInfo;
+  tool_profile?: ToolProfile | null;
 }
 
 export interface ClientInfo {
@@ -169,6 +170,8 @@ export interface Connection {
   client_name: string;
   scopes: string[];
   customer_ids?: string[] | null;
+  tool_profile?: ToolProfile | null;
+  source?: string;
   connected_at: string;
   last_used_at: string | null;
   last_client: ClientInfo;
@@ -1595,4 +1598,11 @@ export interface WorkItem {
   updated_at: string;
   updated_by: string | null;
   finished_at: string | null;
+}
+
+/** Which MCP tools an AI connection gets: some areas and/or only read tools. null = every tool. */
+export interface ToolProfile {
+  areas: string[] | null;
+  read_only: boolean;
+  preset: string | null;
 }

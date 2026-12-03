@@ -211,6 +211,7 @@ async def test_fabric_mcp(admin_client, client, cloud):
 
     err, data = await call("list_unifi_fabrics", {"customer": "Fabric MCP"})
     assert not err, data
+    data = data["items"]  # list tools answer one page
     assert data[0]["totals"]["unlinked"] == 2
     err, data = await call("sync_unifi_fabric", {"fabric": "MCP Fabric", "consoles": ["HQ Gateway"]}, 11)
     assert not err, data

@@ -1,7 +1,7 @@
 # Je AI koppelen
 
 Stackpilot heeft een ingebouwde **MCP-server**. MCP (Model Context Protocol) is de standaard waarmee AI-apps tools
-gebruiken. Na het koppelen kan je AI meer dan 230 Stackpilot-tools gebruiken, altijd binnen het
+gebruiken. Na het koppelen kan je AI meer dan 240 Stackpilot-tools gebruiken, altijd binnen het
 [beleid](policies-approvals.md) dat jij instelt.
 
 **Het adres** is `https://<jouw adres>/mcp`. Je vindt het, met een kopieerknop, in het commandocentrum, onder
@@ -75,7 +75,9 @@ gebruiken. Na het koppelen kan je AI meer dan 230 Stackpilot-tools gebruiken, al
     De server volgt de MCP-standaard:
 
     - **Transport**: Streamable HTTP op `/mcp`.
-    - **OAuth 2.1**: discovery op `/.well-known/oauth-protected-resource`, dynamische clientregistratie en PKCE.
+    - **Protocol**: MCP 2025-11-25 en 2026-07-28 (stateless: geen sessies, `server/discover`, gecachte toollijsten).
+    - **OAuth 2.1**: discovery op `/.well-known/oauth-protected-resource`, dynamische clientregistratie of een Client
+      ID Metadata Document (een https-adres als `client_id`), PKCE, en `iss` in het autorisatieantwoord.
     - **Of een token**: header `Authorization: Bearer mmn_…`.
 
     ```bash
@@ -105,6 +107,40 @@ Alleen beheerders kunnen de krachtigere scopes uitdelen.
 | Andere MCP-servers | `hub` |
 
 De volledige lijst, met elke tool, staat in de [MCP-toolnaslag](../reference/mcp-tools.md) (Engels).
+
+## Toolprofiel: alleen de tools die een koppeling nodig heeft
+
+Elke tool die een AI mag gebruiken wordt aan het begin van elk gesprek geladen. Alle Stackpilot-tools samen zijn
+ongeveer 46.000 tokens: dat maakt de AI trager en duurder, en met meer tools kiest hij vaker de verkeerde. Een
+**toolprofiel** geeft een koppeling alleen de onderdelen die hij nodig heeft:
+
+| Profiel | Onderdelen |
+| --- | --- |
+| **Alles** | elke tool die de scopes toestaan (standaard) |
+| **Dagelijks beheer** | Proxmox VE, servers en werkplekken, back-ups, automatisering, servicedesk en kennis |
+| **Infrastructuur** | Proxmox VE, servers, netwerk en back-ups |
+| **Netwerk** | Proxmox-netwerk en SDN, UniFi, deuren, certificaten, firewall en VPN |
+| **Back-up en herstel** | back-ups en Proxmox VE |
+| **Servicedesk** | tickets, wijzigingen, rapporten, kosten, documentatie en serverdiagnose |
+| **Microsoft 365** | Microsoft 365 en documentatie |
+| **Zelf kiezen** | de onderdelen die jij aanvinkt |
+
+De basis (klanten, overzicht, ochtendsamenvatting, meldingen, lopend werk, goedkeuringen en taken) zit er altijd in.
+**Alleen lezen** laat elke tool weg die iets wijzigt. De keuzelijst toont per keuze hoeveel tools en ongeveer hoeveel
+tokens het kost. Stel het in bij het maken van een token, door in de tokenlijst op het profiel te klikken, of met
+**Toolprofiel** naast een app onder **AI-gateway → Gekoppelde AI**. Een tool buiten het profiel ziet de AI niet en
+wordt geweigerd als hij hem toch aanroept. De scopes gelden daarbovenop.
+
+## Gidsen, prompts en lange taken
+
+- **Gidsen**: de AI krijgt korte instructies en leest de gids van een onderdeel (`get_guide`, bijvoorbeeld *network*
+  of *backup*) voordat hij daar aan de slag gaat.
+- **Prompts**: kant-en-klare routines die je AI-app als opdracht kan tonen: *Morning round* (ochtendronde),
+  *Customer check* (klantcheck), *Plan maintenance* (onderhoud plannen), *Investigate an incident* (storing
+  onderzoeken) en *Backup check*.
+- **Lange taken en goedkeuringen**: updates, back-ups, overdrachten en runs antwoorden met een id; de AI volgt ze met
+  `get_job` en kan tot een minuut op het resultaat wachten (`wait_seconds`), ook op een goedkeuring (`get_approval`).
+- **Lijsten komen in pagina's** (`limit`, `cursor`), zodat een grote klant het geheugen van de AI niet vult.
 
 ## Een koppeling tot klanten beperken
 

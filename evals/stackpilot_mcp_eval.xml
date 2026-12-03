@@ -1,0 +1,45 @@
+<!-- Read-only evaluation questions for the Stackpilot MCP server (production data of December 2026).
+     Every answer needs several tool calls; none of them changes anything. Update an answer when the
+     environment really changes (for example a renamed cluster). See README.md. -->
+<evaluation>
+  <qa_pair>
+    <question>Customer Arie-Oud has exactly one Proxmox VE node. What is the name of the Proxmox cluster that node belongs to?</question>
+    <answer>cl01</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What is the maintenance window of the customer that has 2 Proxmox VE nodes and 8 standalone servers?</question>
+    <answer>daily 02:00 - 05:00</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>At customer Arie-Oud, a container runs the reverse proxy for the domain arie-oud.nl (its name starts with "zoraxy"). What is its VMID?</question>
+    <answer>101</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>How many CPU threads does the Proxmox VE node of customer Arie-Oud report?</question>
+    <answer>40</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Who is the main contact person of the customer whose cluster is called Ijmond360?</question>
+    <answer>Rob Griep</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>One customer's notes for the AI say a machine must not be touched until Reinder has checked it on site. What is the IP address of that machine?</question>
+    <answer>10.40.5.3</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>The Windows server W2K25-SRV02 of customer Arie-Oud is a VM. On which Proxmox VE node does it run?</question>
+    <answer>pve01</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which customer has the maintenance window "every night 03:00 - 05:00"?</question>
+    <answer>RHIS</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>Which operating system (pretty name) runs on the server pilot-test at customer Arie-Oud?</question>
+    <answer>Debian GNU/Linux 13 (trixie)</answer>
+  </qa_pair>
+  <qa_pair>
+    <question>What is the name of the Proxmox cluster of the customer of kind "home"?</question>
+    <answer>Halewijn</answer>
+  </qa_pair>
+</evaluation>

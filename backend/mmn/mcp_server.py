@@ -20,12 +20,16 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from mcp.server.caching import CacheHint
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mmn.db import sessionmaker
+from mmn.services import tool_meta
+from mmn.services.mcp_guides import AREA_NAMES, GUIDES, INSTRUCTIONS
+from mmn.services.tool_schemas import OUTPUT_ITEMS, OUTPUT_SCHEMAS
 from mmn.version import get_build_info
 
 
@@ -41,6 +45,8 @@ class Principal:
     client: dict[str, Any]
     # Customers this token may see; None = all customers.
     customers: frozenset[str] | None = None
+    # Tool profile of the token (areas / read only); None = every tool.
+    profile: dict[str, Any] | None = None
 
 
 _principal: contextvars.ContextVar[Principal | None] = contextvars.ContextVar("mmn_mcp_principal", default=None)
@@ -173,6 +179,70 @@ async def _guard(p: Principal | None, name: str, risk: str, args: dict[str, Any]
     return gateway.pending_response(final, url)
 
 
+def _returns_list(fn) -> bool:
+    ret = inspect.signature(fn).return_annotation
+    return isinstance(ret, str) and ret.replace(" ", "").startswith("list[") or getattr(ret, "__origin__", None) is list
+
+
+def _mcp_entry(fn, wrapper, sig: inspect.Signature):
+    """What the MCP endpoint calls. A tool that returns a list (and has no `limit` of its own) gets `limit` and
+    `cursor` and answers one page: {items, total, count, has_more, next_cursor}. Runbooks, approvals and the
+    rest of the app keep calling the full ``wrapper``."""
+    if not _returns_list(fn) or "limit" in sig.parameters or "cursor" in sig.parameters:
+        return wrapper
+
+    async def paged(**kwargs: Any):
+        limit, cursor = kwargs.pop("limit", None), kwargs.pop("cursor", None)
+        try:
+            tool_meta.decode_cursor(cursor)
+        except ValueError as e:
+            raise ToolDenied(str(e)) from e
+        result = await wrapper(**kwargs)
+        if not isinstance(result, list):
+            return result  # e.g. a pending approval
+        return tool_meta.page(result, limit, cursor)
+
+    params = list(sig.parameters.values()) + [
+        inspect.Parameter("limit", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="int | None"),
+        inspect.Parameter("cursor", inspect.Parameter.KEYWORD_ONLY, default=None, annotation="str | None")]
+    paged.__name__ = fn.__name__
+    paged.__qualname__ = fn.__qualname__
+    paged.__module__ = fn.__module__
+    paged.__doc__ = (inspect.getdoc(fn) or "").rstrip() + (f" Paged (limit {tool_meta.DEFAULT_PAGE}): pass "
+                                                            "next_cursor as cursor for more.")
+    paged.__signature__ = sig.replace(parameters=params, return_annotation="dict")  # type: ignore[attr-defined]
+    paged.__annotations__ = {**{k: v for k, v in fn.__annotations__.items() if k != "return"},
+                             "limit": "int | None", "cursor": "str | None", "return": "dict"}
+    return paged
+
+
+def _set_output_schema(name: str, schema: dict[str, Any], *, as_object: bool = False) -> None:
+    """Publish a hand-written output schema; results are returned as structured content (a JSON object)."""
+    t = mcp._tool_manager.get_tool(name)  # noqa: SLF001 - the SDK has no public setter
+    if t is None:
+        return
+    if as_object:
+        t.fn_metadata.wrap_output = False
+    if t.fn_metadata.wrap_output:
+        # The SDK sends a list (or other non-object) as {"result": ...}; keep that and describe the inside.
+        t.fn_metadata.output_model = Any
+        t.fn_metadata.output_schema = {"type": "object", "properties": {"result": schema}}
+        return
+    t.fn_metadata.output_model = dict
+    t.fn_metadata.output_schema = schema
+
+
+def _open_generated_schema(name: str) -> None:
+    """The SDK's own output schema for a list ({"result": [...]}) requires `result` to be a list, so an answer
+    such as a pending approval would be refused. Keep the shape, but accept any answer."""
+    t = mcp._tool_manager.get_tool(name)  # noqa: SLF001
+    if t is None or not t.fn_metadata.output_schema or not t.fn_metadata.wrap_output:
+        return
+    schema = {k: v for k, v in t.fn_metadata.output_schema.items() if k != "required"}
+    t.fn_metadata.output_model = Any
+    t.fn_metadata.output_schema = schema
+
+
 def tool(scope: str, annotations: ToolAnnotations, *, all_customers: bool = False):
     """Register an MCP tool that checks ``scope``, applies the AI gateway policy (allow, approve,
     block, paused) and writes every call to the audit log.
@@ -221,7 +291,15 @@ def tool(scope: str, annotations: ToolAnnotations, *, all_customers: bool = Fals
             await _audit(p, name, bound, True, result=result, ms=int((time.monotonic() - started) * 1000), **extra)
             return result
 
-        mcp.tool(annotations=annotations)(wrapper)
+        exposed = _mcp_entry(fn, wrapper, sig)
+        ann = annotations.model_copy(update={"open_world_hint": name in tool_meta.OPEN_WORLD})
+        mcp.tool(title=tool_meta.title_for(name), annotations=ann)(exposed)
+        if exposed is not wrapper:
+            _set_output_schema(name, tool_meta.page_schema(OUTPUT_ITEMS.get(name)), as_object=True)
+        elif name in OUTPUT_SCHEMAS:
+            _set_output_schema(name, OUTPUT_SCHEMAS[name])
+        else:
+            _open_generated_schema(name)
         doc = inspect.getdoc(fn) or ""
         gateway.register(gateway.ToolSpec(name=name, scope=scope, risk=risk, all_customers=all_customers,
                                           description=" ".join(doc.split("\n\n")[0].split()), call=wrapper))
@@ -230,176 +308,13 @@ def tool(scope: str, annotations: ToolAnnotations, *, all_customers: bool = Fals
     return deco
 
 
-INSTRUCTIONS = """Stackpilot manages the IT of several customers through an agent on every machine (Proxmox
-VE nodes, Linux and Windows servers, workstations) plus their UniFi networks, so you can do
-day-to-day administration without a separate remote session.
-
-Customers are the top layer: everything hangs under a customer ("Home" is a customer too). Start with
-`list_customers`; for "check customer X" use `get_customer_overview` and, to find improvements,
-`optimisation_scan`. "What happened last night" / "what needs attention today": `get_morning_summary`
-(the nightly checks of every customer, with what is new and proposals an admin approves with one
-click). Every customer has notes for you, a maintenance window and an SLA
-(`get_customer_context`, or the resource stackpilot://customers/<id>): read and follow them before
-changing anything, and plan restarts and updates inside the maintenance window. Most list tools take
-`customer` (name or id) to limit them to one customer. A token can be tied to some customers: it then
-only sees their machines. Remember facts the user tells you about a customer with `update_customer`
-(append_note). `get_overview` and `list_nodes` list all machines.
-Per node you can read status and metrics, pending package updates, logs (`read_logs`, systemd
-journal), service status (`list_services`, `get_service_status`), installed packages
-(`find_packages` across all nodes, e.g. to check a CVE), files (`read_file`), and run commands
-(`run_command`). You can also install updates, restart services, set the CPU governor, push the
-notification mail settings to the nodes and update the agent.
-
-VMs and containers ("guests"): `list_guests`, `get_guest`, power actions, snapshots (scheduled
-tasks take one before updates and roll back on failure), migration inside a cluster, creating
-containers from the template library (`list_templates`) and VMs from an ISO or a cloud image, and
-apps from community-scripts.org (`list_community_scripts`, review with `get_community_script`,
-then `install_community_script`). `suggest_node` picks the least loaded node. Scheduled tasks:
-`list_scheduled_tasks`, `save_scheduled_task`, `run_scheduled_task`, `get_task_run`.
-
-Network: `get_bridge_map` (which guests are on which bridge/VLAN), `get_node_network`, firewall
-(`get_firewall`, `set_firewall`, `add_firewall_rule`), SDN (`get_sdn`, `save_sdn_design`,
-`apply_sdn_design`). Network and SDN changes are staged and shown as a diff first; applying needs
-dry_run=false plus `confirm`, saves a backup and rolls back automatically on failure
-(`list_config_backups`, `restore_config_backup`). Cluster: `get_ha_status`, `set_ha_resource`,
-replication, Proxmox backup jobs and storage. Monitoring: `get_monitoring`, `get_node_metrics`,
-`list_alerts`, `get_disk_smart`. Software: `list_software_repos` (the library: every GitHub repository,
-synced automatically, and which may go to which customer), `sync_github_repos`, `create_github_repo`,
-`link_repo_to_customer`, `list_github_repos`; deployments into
-containers or onto Linux servers: `list_deployments`, `save_deployment`, `run_deployment`.
-
-Backups per customer: `list_backup_coverage` (every guest, server and workstation with its last backup,
-age, failures and status against the customer's SLA; start here for "is everything backed up"), then
-`save_backup_job` / `run_backup_job` (Proxmox VE jobs), `backup_guest_now`, `set_backup_policy` (SLA,
-alerts, exclusions), `list_guest_backups`, `restore_guest` (a new guest by default; overwriting needs the
-user's go-ahead), `list_backup_files` + `restore_files` (file level from a Proxmox Backup Server), and
-for a PBS `get_pbs`, `save_pbs_job` (verify, offsite sync, prune), `run_pbs_job`, `add_pbs_datastore`,
-`add_pbs_remote`; connect a cluster to a PBS datastore with `add_storage` type pbs.
-
-Standalone servers ("Servers" in the app, Linux and Windows with the same agent): `list_servers`,
-`diagnose_server` (one-call health check: start here), `find_errors` and `search_logs` across all
-machines (journal, Windows Event Log or log files), `read_event_log` (Windows), `check_cve` (installed
-version vs the fixed version on every machine), services, `install_node_updates` (apt, dnf or Windows
-Update), `run_command` (sh on Linux, PowerShell on Windows) and `copy_data` between machines
-(`get_transfer`).
-
-UniFi (Network, Site Manager cloud and Access, per customer): start with `get_unifi_overview` (all
-gateways, switches and APs with status, uplink, firmware and clients, WiFi with VLAN, events) or
-`list_unifi_connections`. UniFi Fabrics (one Site Manager key per Fabric, consoles linked through the
-cloud connector): `list_unifi_fabrics`, `sync_unifi_fabric`. Troubleshooting: `diagnose_wifi_client` ("why can't this laptop get on WiFi"),
-`find_firmware_updates`, `check_guest_isolation` ("is guest isolated from the LAN"), `list_unifi_clients`,
-`get_unifi_device`, `list_unifi_events` (offline, WAN failover). Doors: `list_doors`, `get_access_log`
-("who opened the server room last night"), `list_door_schedules`. Actions (restart a device,
-power-cycle a PoE port, guest access, switch an SSID, unlock a door, lock rules) need a key with write
-rights, `confirm` and the user's go-ahead; unlocking a door is physical security, always ask.
-
-Workstations (PCs and laptops per customer): `list_workstations` (security status, user, encryption, updates),
-`get_workstation` (full inventory: hardware, OS, disks, Defender, BitLocker, firewall, update history),
-`diagnose_workstation` ("my PC is slow": start here), `find_software` ("who has TeamViewer installed"),
-`refresh_workstation_inventory`, `workstation_action` (Defender scan or signature update, Group Policy refresh,
-message to the user) and `log_off_workstation_user`. Workstations are often asleep; offline is normal.
-Monthly reports: `get_customer_report` (latest report, or generate=true for a fresh one) and
-`send_customer_report` (mails the PDF to the customer's contacts: ask first).
-
-Guardrails (AI gateway): every tool has a risk level (read, operate, change, destructive) and the
-admin's policies decide per customer and per token whether a call runs, needs approval or is blocked
-(`get_guardrails` shows them; changes outside a customer's maintenance window often need approval).
-A call that needs approval answers status "pending_approval" with an `approval_id`: it has NOT run.
-Tell the user, do not retry, and check later with `get_approval`; once an admin approves it, the app
-runs it and `get_approval` returns the result. An admin can pause all AI actions; calls are then
-refused until they resume.
-
-MCP hub: other MCP servers (for example Keystone VoIP or GitHub) are registered in Stackpilot; their tools
-appear here as `<prefix>__<tool>` (for example `github__create_issue`, `keystone__list_calls`) and follow
-the same guardrails, approvals and audit log. `list_mcp_servers` shows them with their status; a token needs
-the `hub` scope. With GitHub you can run a project from A to Z: create the repository, issues, pull
-requests, releases and Actions through `github__*`, then deploy it into a container with `save_deployment`
-and `run_deployment`. New or changed tools of a server only appear after an admin accepted them.
-
-Runbooks: fixed procedures per customer or for everyone ("patch a server", "new employee", "new project via
-GitHub"). `list_runbooks`, then `run_runbook` (with the customer, parameters and a reason) instead of doing the
-steps yourself: Stackpilot runs them in order with your token's rights, asks approval per step where the policy or
-the runbook says so, waits for the maintenance window and logs everything. Follow it with `get_runbook_run`;
-a manual step for the AI waits for `complete_runbook_step`. `save_runbook` creates or changes one (show the user
-the steps first).
-
-Automatic recovery (self-healing): rules link a known problem (an alert such as a stopped service, a full
-disk, an offline agent or a network adapter without link, or a finding of the nightly checks) to a runbook that Stackpilot runs by itself,
-within the policy, with loop protection and an emergency stop. `get_remediation` shows the rules and what
-was fixed; `save_remediation_rule` adds one, `pause_remediation` is the emergency stop. Repair tools:
-`cleanup_disk`, `recover_agent` and `restart_network_adapter` (see `list_network_adapters`). A Proxmox VE node is never rebooted automatically.
-
-Uptime and SLA: external checks per customer (websites with status, keyword and response time, TCP ports,
-ping, DNS records, VPN endpoints), run from Stackpilot or from a machine at the customer. "Is the website of X
-up", "what was down last night": `list_uptime_checks` (status=down), `get_uptime_check` (history and incidents),
-`run_uptime_check` (check now). `get_sla_report` gives the measured availability per customer and month against
-its uptime SLA target (`set_uptime_sla`). `save_uptime_check` adds or changes a check (show the user first),
-`delete_uptime_check` removes one.
-
-Tickets (customer portal): customers report problems and questions in their own portal and link them to their
-machines; Stackpilot runs a first diagnosis on those machines right away. "What tickets are open", "look at ticket
-1042": `list_tickets` (needs_reply = the customer waits for us), `get_ticket` (conversation, customer context and the
-diagnosis), `diagnose_ticket` (run it again). `reply_ticket` answers the customer (mailed to them: show the user the
-text first and write in the customer's language) or adds an internal note (internal=true); `update_ticket` changes
-status, priority, assignee or machines; `create_ticket` opens one for a customer.
-
-Documentation and password vault: every customer has documentation pages (network plans, procedures, notes,
-contacts, hardware) and a password vault. Before working on a customer, look for relevant pages with
-`list_documents` (query, machine) and read them with `get_document`; keep them up to date with `save_document`
-(append=true for a dated change line). Passwords are never in documents: `list_credentials` shows what is in the
-vault without secrets. A secret is only used after an admin approved that use: `run_with_credential` (preferred:
-the script gets it in $SP_PASSWORD etc. on the machine and it never passes through you) or `reveal_credential`
-(answers pending_approval first; call it again once approved). Every request and use is in the vault's access log.
-Never repeat a secret to the user or write it into documents, tickets or notes. Store new or changed passwords
-with `save_credential`.
-
-Microsoft 365 / Entra ID: customers can have their tenant connected (`list_m365_tenants`). Read users with their
-licences, admin roles, MFA and risk (`list_m365_users`, filter admins / no_mfa / risky / stale / disabled_licensed),
-one user with recent sign-ins that stood out (`get_m365_user`), licences (`list_m365_licences`) and sign-ins that
-stood out (`list_m365_signins`: risky, failed, foreign country, legacy authentication). `refresh_m365` reads the
-tenant again. `m365_user_action` blocks or unblocks a user, signs them out everywhere, resets MFA or the password
-(the temporary password goes into the customer's vault, never to you) or confirms or dismisses their risk: every
-action needs an admin's approval, so give a clear `reason`.
-
-Certificates, firewall and VPN: `list_certificates` shows every certificate Stackpilot watches per customer (TLS
-addresses incl. HTTPS uptime checks, and the certificate stores of servers and nodes) with days left, issuer, trust
-and name problems; start there for "which certificates expire". Add or change an address with
-`save_cert_endpoint` (STARTTLS for mail, or through a machine at the customer for internal addresses).
-`list_firewall_changes` lists changes to the firewall configurations (Proxmox VE cluster and hosts, Linux nftables
-or iptables, Windows Firewall, UniFi policies) with what was added and removed; `get_firewall_change` shows the
-diff and `acknowledge_firewall_change` marks it reviewed (only after the user confirmed it was expected).
-`list_vpn_tunnels` shows WireGuard, IPsec, OpenVPN, Windows (RRAS) and UniFi tunnels with their status;
-`set_vpn_watch` chooses which ones raise an alert. `refresh_netsec` reads everything of a customer again.
-
-Costs and licences: `get_cost_overview` shows what every customer costs in a month (the basis for invoicing);
-`get_cost_statement` shows one customer's lines and totals, `get_resource_usage` the vCPUs, memory, disk, machines
-and Microsoft 365 licences it is based on. `list_cost_items` lists licences, contracts, hardware with warranty and
-services, `list_expiring_contracts` what runs out or must be cancelled soon. `save_cost_item`, `set_cost_rate` and
-`finalize_cost_statement` change them (scope costs_admin); finalise a month only when the user asks.
-
-Change calendar: `get_change_calendar` shows planned changes, scheduled task runs and the maintenance window of
-every customer; `list_changes` / `get_change` the changes (CHG-numbers) with their conflicts and the notices sent.
-Before planning, `check_change_slot` checks a time and suggests the next free slot inside the maintenance window;
-`save_change` plans or moves a change (scope changes_admin), the customer gets notices by itself (default 3 days and
-1 hour before, and afterwards). `set_change_status` and `send_change_notice` mail the customer: only when asked.
-Every change has an origin (manual, ticket, issue, schedule, ai, recovery) and when it was requested: give `ticket`
-when a change answers a ticket. Work Stackpilot does itself (maintenance runs, scheduled updates, automatic recovery)
-is recorded in the calendar automatically.
-
-Active work: `list_active_work` shows everything that runs, waits or is planned per customer ("[Customer] - Task"):
-tasks and runs, runbooks, transfers, jobs, deployments, approvals, changes. Keep longer work Stackpilot cannot follow
-itself (a disk or mail migration, a project) as a work item with `save_work_item` and update it as it moves on.
-
-Proxmox maintenance: a scheduled task of kind `pve_maintenance` (save_scheduled_task) updates the Proxmox nodes of
-customers one node at a time, moves or cleanly shuts down the machines when a node must restart, restarts it, starts
-everything again in its start-up order and checks the result, inside the maintenance window and with approval when
-the policy asks. Each customer gets a report with a timeline in plain words: `get_maintenance_report`.
-
-Nodes and servers can be named by id or by name. Every call is written to the audit log with your token's name.
-Destructive tools need `confirm` set to the exact node name, or are marked destructive: ask the user
-before calling them, and give a short `reason` for commands and service actions."""
-
-mcp = MCPServer(name="Stackpilot", instructions=INSTRUCTIONS, version=get_build_info().version)
+# MCP 2026-07-28 caching hints: lists depend on the token (scopes, customers, tool profile), so they are private;
+# they change when an admin edits a profile or accepts hub tools, so a client may reuse them for one minute.
+_CACHE = CacheHint(ttl_ms=60_000, scope="private")
+mcp = MCPServer(name="Stackpilot", instructions=INSTRUCTIONS, version=get_build_info().version,
+                cache_hints={"tools/list": _CACHE, "prompts/list": _CACHE, "resources/list": _CACHE,
+                             "resources/templates/list": _CACHE, "server/discover": _CACHE,
+                             "resources/read": CacheHint(ttl_ms=0, scope="private")})
 
 RO = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 WRITE = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=False)
@@ -643,6 +558,9 @@ async def get_overview(customer: str | None = None) -> dict:
             except nodes.NodeError as e:
                 raise ToolDenied(str(e)) from e
         out = await overview(env_id, db, None, kind=None)
+    if env_id and isinstance(out.get("environments"), list):
+        # Only the asked customer, not every customer again.
+        out["environments"] = [x for x in out["environments"] if x.get("id") == env_id]
     return _jsonable(out)
 
 
@@ -4103,24 +4021,97 @@ async def set_uptime_sla(customer: str, target_pct: float | None = None, exclude
 
 # ------------------------------------------------------------------ AI gateway: approvals and guardrails
 @tool("read", RO)
-async def get_approval(approval_id: str) -> dict:
+async def get_approval(approval_id: str, wait_seconds: int = 0) -> dict:
     """The state of a call that waited for approval: pending, approved, running, executed (with the
     tool's result), failed (with the error), rejected (with the admin's note) or expired. Only
-    approvals of this token. Do not retry a pending call; check again later."""
+    approvals of this token. Do not retry a pending call. `wait_seconds` (max 60) waits for a decision
+    before answering, instead of asking again and again."""
     from mmn.models import AiApproval
     from mmn.services import gateway
 
     p = current_principal()
     async with sessionmaker()() as db:
-        await gateway.expire_old(db)
-        await db.commit()
         a = await db.get(AiApproval, approval_id)
         if a is None or p is None or a.token_id != p.token_id:
             raise ToolDenied("approval not found")
+    if wait_seconds and wait_seconds > 0:
+        await gateway.wait_for(approval_id, min(float(wait_seconds), MAX_WAIT))
+    async with sessionmaker()() as db:
+        await gateway.expire_old(db)
+        await db.commit()
+        a = await db.get(AiApproval, approval_id)
         out = gateway.approval_out(a)
     keep = ("id", "status", "tool", "target", "customer_names", "reason_texts", "created_at", "expires_at",
             "decided_at", "decided_by", "decision_note", "executed_at", "error", "result")
     return _jsonable({k: out[k] for k in keep})
+
+
+MAX_WAIT = 60.0
+_JOB_FINAL = {"success", "succeeded", "failed", "partial", "done", "cancelled", "error", "executed", "rejected",
+              "expired"}
+
+
+@tool("read", RO)
+async def get_job(job_id: str, wait_seconds: int = 0) -> dict:
+    """Follow anything that runs in the background by its id: a node job (updates, agent update), a data
+    transfer, a scheduled task run, a runbook run or an approval of this token. Answers `kind`, `status`,
+    `finished` and the details. `wait_seconds` (max 60) waits until it is finished before answering, so you do
+    not have to ask again and again."""
+    from mmn.models import AiApproval, NodeJob, RunbookRun, TaskRun, Transfer
+
+    p = current_principal()
+    async with sessionmaker()() as db:
+        if await db.get(NodeJob, job_id) is not None:
+            kind, read = "node_job", get_node_job
+        elif await db.get(Transfer, job_id) is not None:
+            kind, read = "transfer", get_transfer
+        elif await db.get(TaskRun, job_id) is not None:
+            if p is not None and p.customers is not None:
+                raise ToolDenied("this token is tied to specific customers and cannot read scheduled task runs")
+            kind, read = "task_run", get_task_run
+        elif await db.get(RunbookRun, job_id) is not None:
+            kind, read = "runbook_run", get_runbook_run
+        elif (a := await db.get(AiApproval, job_id)) is not None and p is not None and a.token_id == p.token_id:
+            kind, read = "approval", get_approval
+        else:
+            raise ToolDenied("no job, transfer, task run, runbook run or approval with this id. Use the id the tool "
+                             "answered with (job_id, transfer id, run_id or approval_id).")
+
+    def finished(out: dict) -> bool:
+        return str(out.get("status") or "").lower() in _JOB_FINAL or out.get("stage") in ("done", "failed")
+
+    deadline = time.monotonic() + max(0.0, min(float(wait_seconds or 0), MAX_WAIT))
+    while True:
+        out = await read(job_id)
+        if finished(out) or time.monotonic() >= deadline:
+            break
+        await asyncio.sleep(2)
+    return {"kind": kind, "id": job_id, "status": out.get("status"), "finished": finished(out), **out}
+
+
+@tool("read", RO)
+async def get_guide(area: str) -> dict:
+    """How to work in one area of Stackpilot: which tools to use for what and how they fit together. Areas:
+    core, proxmox, servers, network, backup, automation, service, knowledge, m365, hub. Read it before working in
+    an area you have not used yet in this conversation."""
+    key = area.strip().lower()
+    if key not in GUIDES:
+        raise ToolDenied(f"unknown area {area!r}; choose one of: {', '.join(GUIDES)}")
+    p = current_principal()
+    visible = None
+    if p is not None:
+        prof = tool_meta.clean_profile(p.profile)
+        visible = [n for n, s in gateway_registry().items()
+                   if s.scope in p.scopes and tool_meta.area_of(n, hub=s.source == "hub") == key
+                   and tool_meta.allows(prof, area=key, risk=s.risk)]
+    return {"area": key, "about": AREA_NAMES.get(key), "guide": GUIDES[key],
+            "your_tools": sorted(visible) if visible is not None else None}
+
+
+def gateway_registry() -> dict:
+    from mmn.services import gateway
+
+    return gateway.REGISTRY
 
 
 @tool("read", RO)
@@ -5752,19 +5743,40 @@ _builtin_list_tools = mcp.list_tools
 _builtin_call_tool = mcp.call_tool
 
 
+def visible_to(p: Principal | None, name: str, *, scope: str, risk: str, all_customers: bool, hub: bool) -> bool:
+    """Whether a token sees a tool in tools/list: it has the scope, the tool fits its customers and its tool
+    profile. (Catalog "block" rules are applied separately.)"""
+    if p is None:
+        return True
+    if not hub and scope not in p.scopes:
+        return False
+    if all_customers and p.customers is not None:
+        return False
+    return tool_meta.allows(tool_meta.clean_profile(p.profile), area=tool_meta.area_of(name, hub=hub), risk=risk)
+
+
 async def _list_tools():
-    """Built-in tools plus the MCP hub tools this token may use. Tools that the tool catalog switched off
-    (a "block" rule for the tool in the defaults or for this token) are left out."""
+    """The tools this token can use: built-in tools it has the scope for (and that fit its customers and tool
+    profile), plus the MCP hub tools it may use. Tools the tool catalog switched off (a "block" rule in the
+    defaults or for this token) are left out. Schemas are sent in compact form."""
     from mcp.types import Tool as MCPTool
 
-    from mmn.services import hub
+    from mmn.services import gateway, hub
 
     tools = await _builtin_list_tools()
     p = _principal.get()
     if p is None:
-        return tools
+        return [tool_meta.compact_tool(t) for t in tools]
     g_rules, t_rules = await _rules(p)
-    out = [t for t in tools if not _blocked(t.name, g_rules, t_rules)]
+    out = []
+    for t in tools:
+        spec = gateway.REGISTRY.get(t.name)
+        if spec is not None and not visible_to(p, t.name, scope=spec.scope, risk=spec.risk,
+                                               all_customers=spec.all_customers, hub=False):
+            continue
+        if _blocked(t.name, g_rules, t_rules):
+            continue
+        out.append(tool_meta.compact_tool(t))
     if "hub" not in p.scopes:
         return out
     await hub.ensure_synced()
@@ -5772,6 +5784,8 @@ async def _list_tools():
         if p.customers is not None and (h.customer_id is None or h.customer_id not in p.customers):
             continue
         if _blocked(h.exposed, g_rules, t_rules):
+            continue
+        if not visible_to(p, h.exposed, scope="hub", risk=h.risk, all_customers=False, hub=True):
             continue
         ann = {k: v for k, v in h.annotations.items() if k != "title"}
         ann.setdefault("readOnlyHint", h.risk == "read")
@@ -5782,11 +5796,31 @@ async def _list_tools():
     return out
 
 
+def _profile_refusal(name: str) -> str | None:
+    """A refusal when the token's tool profile leaves this tool out (also when the client calls it anyway)."""
+    from mmn.services import gateway
+
+    p = _principal.get()
+    if p is None or not p.profile:
+        return None
+    spec = gateway.REGISTRY.get(name)
+    if spec is None:
+        return None
+    hub_tool = spec.source == "hub"
+    area = tool_meta.area_of(name, hub=hub_tool)
+    if tool_meta.allows(tool_meta.clean_profile(p.profile), area=area, risk=spec.risk):
+        return None
+    return (f"'{name}' is not part of this AI connection's tool profile (area {area}, risk {spec.risk}). Nothing was "
+            "changed. Tell the user; an admin can widen the profile in Stackpilot (AI connections or API tokens).")
+
+
 async def _call_tool(name: str, arguments: dict[str, Any], context=None):
     from mcp.types import CallToolResult, TextContent
 
     from mmn.services import gateway, hub
 
+    if (refusal := _profile_refusal(name)) is not None:
+        return CallToolResult(content=[TextContent(type="text", text=refusal)], is_error=True)
     spec = gateway.REGISTRY.get(name)
     if gateway.namespace_of(name) is None or (spec is not None and spec.source is None):
         return await _builtin_call_tool(name, arguments, context)
@@ -5841,6 +5875,69 @@ async def customer_resource(customer: str) -> str:
     return await _read_context(customer)
 
 
+@mcp.resource("stackpilot://guide/{area}", name="guide", title="Stackpilot guide per area",
+              description="How to work in one area (core, proxmox, servers, network, backup, automation, service, "
+                          "knowledge, m365, hub): which tools to use and how they fit together.",
+              mime_type="text/markdown")
+async def guide_resource(area: str) -> str:
+    key = area.strip().lower()
+    if key not in GUIDES:
+        raise ToolDenied(f"unknown area {area!r}; choose one of: {', '.join(GUIDES)}")
+    return f"# {key}: {AREA_NAMES.get(key, '')}\n\n{GUIDES[key]}"
+
+
+# ------------------------------------------------------------------ prompts: fixed routines
+@mcp.prompt(name="morning_round", title="Morning round",
+            description="What happened last night and what needs attention today, for all or one customer.")
+def morning_round(customer: str | None = None) -> str:
+    who = f"customer {customer}" if customer else "every customer"
+    return (f"Do the morning round for {who} in Stackpilot. Start with get_morning_summary"
+            f"{f' (customer={customer!r})' if customer else ''} and list_alerts, then list_active_work for what waits "
+            "or failed, and list_backup_coverage for backups that are late or failed. Answer with: 1) what needs action "
+            "today (most urgent first, with the machine and customer), 2) proposals that wait for approval, 3) what is "
+            "fine in one line. Do not change anything; suggest actions and ask before doing them.")
+
+
+@mcp.prompt(name="customer_check", title="Customer check",
+            description="A full health check of one customer, with improvements.")
+def customer_check(customer: str) -> str:
+    return (f"Check customer {customer!r} in Stackpilot. Read get_customer_context first and follow its notes. Then "
+            "use get_customer_overview, list_alerts, list_backup_coverage and optimisation_scan for this customer; "
+            "look at certificates (list_certificates) and open tickets (list_tickets) when those areas are available. "
+            "Report per area (machines, backups, security, network, tickets) what is good, what is wrong and what you "
+            "advise, most important first. Do not change anything without asking.")
+
+
+@mcp.prompt(name="plan_maintenance", title="Plan maintenance",
+            description="Plan updates or another change for a customer inside its maintenance window.")
+def plan_maintenance(customer: str, what: str = "install pending updates") -> str:
+    return (f"Plan this for customer {customer!r}: {what}. Read get_customer_context (maintenance window, notes), see "
+            "what is pending (get_customer_overview, list_nodes or list_servers), then use check_change_slot to find "
+            "a time inside the maintenance window. Propose the change (title, time, machines, impact, a plain "
+            "description for the customer) and only call save_change after the user agreed. Use a runbook "
+            "(list_runbooks) or a scheduled task when one fits.")
+
+
+@mcp.prompt(name="investigate_incident", title="Investigate an incident",
+            description="Find the cause of a problem on a machine or service, step by step, without changing it.")
+def investigate_incident(machine: str, symptom: str = "") -> str:
+    extra = f" The symptom: {symptom}." if symptom else ""
+    return (f"Investigate a problem on {machine!r} in Stackpilot.{extra} Read the customer's context first. For a "
+            "server use diagnose_server, for a workstation diagnose_workstation, for a VM or container get_guest. Then "
+            "find_errors / search_logs (or read_event_log on Windows) around the time it started, and list_alerts. "
+            "Explain the most likely cause with the evidence, and propose a fix. Only read until the user agrees to a "
+            "change; then give a reason with every action.")
+
+
+@mcp.prompt(name="backup_check", title="Backup check",
+            description="Is everything backed up, and can we restore it?")
+def backup_check(customer: str | None = None) -> str:
+    return ("Check the backups in Stackpilot" + (f" of customer {customer!r}" if customer else "") + ". Start with "
+            "list_backup_coverage: list every machine that is not covered, late or failing, against the customer's "
+            "SLA. Then look at the backup jobs (list_backup_jobs) and, when there is a Proxmox Backup Server, get_pbs "
+            "(verify and sync jobs). Advise what to fix first. Do not start backups or restores without asking.")
+
+
 def _base_url_from_scope(scope: Scope, headers: dict[str, str]) -> str:
     from mmn.config import get_settings
 
@@ -5865,8 +5962,16 @@ def _client_info(body: bytes) -> dict[str, Any] | None:
         return None
     items = data if isinstance(data, list) else [data]
     for item in items:
-        if isinstance(item, dict) and item.get("method") == "initialize":
-            info = (item.get("params") or {}).get("clientInfo") or {}
+        if not isinstance(item, dict):
+            continue
+        params = item.get("params") or {}
+        info = None
+        if item.get("method") == "initialize":
+            info = params.get("clientInfo")
+        elif isinstance(params.get("_meta"), dict):
+            # MCP 2026-07-28: no initialize; every request may carry the client's info.
+            info = params["_meta"].get("io.modelcontextprotocol/clientInfo")
+        if isinstance(info, dict) and info.get("name"):
             return {"name": str(info.get("name", ""))[:100], "version": str(info.get("version", ""))[:50]}
     return None
 
@@ -5911,7 +6016,7 @@ class BearerAuth:
                                           token_name=tok.name, token_kind=tok.kind, scopes=effective_scopes(tok),
                                           ip=peer[0] if peer else None, client=client,
                                           customers=frozenset(tok.customer_ids) if tok.customer_ids is not None
-                                          else None)
+                                          else None, profile=tool_meta.clean_profile(tok.tool_profile))
         if principal is None:
             meta = f"{_base_url_from_scope(scope, headers)}/.well-known/oauth-protected-resource/mcp"
             payload = json.dumps({"error": "invalid_token",
