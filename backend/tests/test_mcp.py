@@ -40,9 +40,10 @@ async def test_mcp_tools_and_scopes(admin_client, client):
     assert init["result"]["serverInfo"]["name"] == "Stackpilot"
     tools = (await _rpc(client, read_token, "tools/list", id_=2)).json()["result"]["tools"]
     names = {t["name"] for t in tools}
-    assert {"get_system_info", "run_backup", "restore_backup", "install_update", "send_test_mail"} <= names
-    restore = next(t for t in tools if t["name"] == "restore_backup")
-    assert restore["annotations"]["destructiveHint"] is True
+    # A token only sees the tools it has the scope for.
+    assert {"get_system_info", "list_customers", "get_guide", "get_job"} <= names
+    assert not {"run_backup", "restore_backup", "install_update", "send_test_mail"} & names
+    assert all(t.get("title") for t in tools)
 
     res = (await _rpc(client, read_token, "tools/call", {"name": "get_system_info", "arguments": {}}, 3)).json()
     content = res["result"]

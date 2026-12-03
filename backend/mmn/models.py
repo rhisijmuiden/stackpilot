@@ -108,20 +108,25 @@ class ApiToken(Base):
     last_client: Mapped[dict] = mapped_column(JsonType, default=dict)
     # Customers this token may see (environment ids). None = all customers.
     customer_ids: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True, default=None)
+    # Tool profile for MCP: {"areas": [...] or null, "read_only": bool, "preset": str}. None = every tool.
+    tool_profile: Mapped[dict | None] = mapped_column(JsonType, nullable=True, default=None)
 
     user: Mapped[User] = relationship(lazy="joined")
 
 
 class OAuthClient(Base):
-    """An AI client registered through OAuth dynamic client registration (RFC 7591)."""
+    """An AI client: registered through OAuth dynamic client registration (RFC 7591, source "dcr") or
+    identified by the URL of its Client ID Metadata Document (source "cimd")."""
 
     __tablename__ = "oauth_clients"
 
-    client_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(String(512), primary_key=True)
     client_name: Mapped[str] = mapped_column(String(200))
     redirect_uris: Mapped[list[str]] = mapped_column(JsonType, default=list)
     client_uri: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    source: Mapped[str] = mapped_column(String(16), default="dcr")
+    fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class OAuthCode(Base):

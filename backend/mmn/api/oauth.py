@@ -1,7 +1,9 @@
 """OAuth 2.1 authorization server for MCP clients (Claude, ChatGPT, Copilot, ...).
 
 * Discovery: RFC 9728 protected-resource metadata and RFC 8414 authorization-server metadata.
-* Dynamic client registration (RFC 7591) for public clients.
+* Dynamic client registration (RFC 7591) for public clients, and Client ID Metadata Documents (CIMD): a client
+  may use the https URL of a JSON document describing it as its client_id (MCP 2025-11-25 and later).
+* The authorization response carries `iss` (RFC 9207).
 * Authorization code flow with PKCE (S256 only). The user approves on a consent page in the app,
   and chooses which scopes the AI client gets.
 * Access tokens are API tokens of kind "oauth"; refresh tokens rotate on every use.
@@ -66,6 +68,8 @@ async def as_metadata(request: Request, db: AsyncSession = Depends(get_db)):
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
         "service_documentation": f"{base}/help/mcp",
+        "client_id_metadata_document_supported": True,
+        "authorization_response_iss_parameter_supported": True,
     }
 
 
@@ -118,11 +122,105 @@ async def register(body: RegisterIn, request: Request, db: AsyncSession = Depend
     }, status_code=201)
 
 
+# ------------------------------------------------------------------ Client ID Metadata Documents
+CIMD_MAX_BYTES = 64 * 1024
+CIMD_REFRESH = timedelta(hours=24)
+
+
+class CimdError(Exception):
+    pass
+
+
+def _public_https_url(url: str) -> bool:
+    u = urlparse(url)
+    return u.scheme == "https" and bool(u.hostname) and bool(u.path and u.path != "/") and not u.fragment \
+        and not u.username and not u.password and ".." not in u.path.split("/")
+
+
+async def _check_public_host(host: str, port: int) -> None:
+    """Refuse metadata URLs that point into the local network (SSRF)."""
+    import asyncio
+    import ipaddress
+    import socket
+
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as e:
+        raise CimdError(f"cannot resolve {host}") from e
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if not ip.is_global:
+            raise CimdError("the client metadata URL points to a private or local address")
+
+
+async def fetch_client_metadata(url: str) -> dict:
+    import httpx
+
+    u = urlparse(url)
+    await _check_public_host(u.hostname or "", u.port or 443)
+    try:
+        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as http, \
+                http.stream("GET", url, headers={"Accept": "application/json"}) as r:
+            if r.status_code != 200:
+                raise CimdError(f"client metadata document answered HTTP {r.status_code}")
+            body = b""
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > CIMD_MAX_BYTES:
+                    raise CimdError("client metadata document is too large")
+    except httpx.HTTPError as e:
+        raise CimdError(f"cannot fetch the client metadata document: {type(e).__name__}") from e
+    try:
+        import json
+
+        doc = json.loads(body)
+    except ValueError as e:
+        raise CimdError("client metadata document is not JSON") from e
+    if not isinstance(doc, dict) or doc.get("client_id") != url:
+        raise CimdError("client_id in the metadata document does not match its URL")
+    uris = doc.get("redirect_uris")
+    if not isinstance(uris, list) or not uris or len(uris) > 10 or not all(isinstance(x, str) for x in uris):
+        raise CimdError("the metadata document needs redirect_uris")
+    if any(not _valid_redirect(x) for x in uris):
+        raise CimdError("a redirect URI in the metadata document is not allowed")
+    if doc.get("token_endpoint_auth_method", "none") != "none" or "client_secret" in doc:
+        raise CimdError("only public clients (token_endpoint_auth_method none) are supported")
+    return doc
+
+
+async def get_client(db: AsyncSession, client_id: str) -> OAuthClient | None:
+    """A registered client, or for an https client_id its metadata document (fetched and cached for a day)."""
+    client = await db.get(OAuthClient, client_id) if client_id else None
+    if not client_id.startswith("https://"):
+        return client
+    if not _public_https_url(client_id) or len(client_id) > 512:
+        return None
+    now = datetime.now(UTC)
+    if client is not None and client.fetched_at and client.fetched_at > now - CIMD_REFRESH:
+        return client
+    try:
+        doc = await fetch_client_metadata(client_id)
+    except CimdError:
+        return client if client is not None and client.fetched_at and client.fetched_at > now - 7 * CIMD_REFRESH \
+            else None
+    name = str(doc.get("client_name") or urlparse(client_id).hostname or "MCP client")[:200]
+    client_uri = doc.get("client_uri") if isinstance(doc.get("client_uri"), str) else None
+    if client is None:
+        client = OAuthClient(client_id=client_id, client_name=name, redirect_uris=list(doc["redirect_uris"]),
+                             client_uri=(client_uri or None) and client_uri[:500], source="cimd", fetched_at=now)
+        db.add(client)
+    else:
+        client.client_name, client.redirect_uris, client.fetched_at = name, list(doc["redirect_uris"]), now
+        client.client_uri = (client_uri or None) and client_uri[:500]
+    await db.commit()
+    return client
+
+
 # ------------------------------------------------------------------ authorize
 @router.get("/oauth/authorize", include_in_schema=False)
 async def authorize(request: Request, db: AsyncSession = Depends(get_db)):
     q = request.query_params
-    client = await db.get(OAuthClient, q.get("client_id", ""))
+    client = await get_client(db, q.get("client_id", ""))
     redirect_uri = q.get("redirect_uri", "")
     if client is None:
         return _err("invalid_client", "unknown client_id")
@@ -137,9 +235,9 @@ async def authorize(request: Request, db: AsyncSession = Depends(get_db)):
     return RedirectResponse(f"{base}/connect/consent?{request.url.query}", status_code=302)
 
 
-@router.get("/api/oauth/clients/{client_id}")
+@router.get("/api/oauth/clients/{client_id:path}")
 async def client_info(client_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
-    client = await db.get(OAuthClient, client_id)
+    client = await get_client(db, client_id)
     if client is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     allowed = [s for s in SCOPES if user.role == Role.admin or s not in ADMIN_ONLY_SCOPES]
@@ -163,11 +261,12 @@ class ApproveIn(BaseModel):
 @router.post("/api/oauth/approve")
 async def approve(body: ApproveIn, request: Request, db: AsyncSession = Depends(get_db),
                   user: User = Depends(current_user)):
-    client = await db.get(OAuthClient, body.client_id)
+    client = await get_client(db, body.client_id)
     if client is None or body.redirect_uri not in client.redirect_uris:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="invalid_client")
     sep = "&" if "?" in body.redirect_uri else "?"
     state = {"state": body.state} if body.state else {}
+    state["iss"] = await _base(db, request)  # RFC 9207
     if not body.approve:
         await audit(db, "oauth.deny", user=user, target=client.client_name, ip=client_ip(request))
         await db.commit()
@@ -190,11 +289,12 @@ async def approve(body: ApproveIn, request: Request, db: AsyncSession = Depends(
 
 # ------------------------------------------------------------------ token
 def _issue(db: AsyncSession, user_id: str, client: OAuthClient, scopes: list[str],
-           customer_ids: list[str] | None = None) -> dict:
+           customer_ids: list[str] | None = None, tool_profile: dict | None = None) -> dict:
     access, refresh = TOKEN_PREFIX + new_token(32), "mmnr_" + new_token(32)
     now = datetime.now(UTC)
     db.add(ApiToken(user_id=user_id, name=client.client_name, token_hash=hash_token(access), prefix=access[:12],
                     scopes=scopes, kind="oauth", oauth_client_id=client.client_id, customer_ids=customer_ids,
+                    tool_profile=tool_profile,
                     expires_at=now + ACCESS_TTL, refresh_hash=hash_token(refresh),
                     refresh_expires_at=now + REFRESH_TTL))
     return {"access_token": access, "token_type": "Bearer", "expires_in": int(ACCESS_TTL.total_seconds()),
@@ -206,7 +306,7 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
                 code: str | None = Form(None), redirect_uri: str | None = Form(None),
                 client_id: str | None = Form(None), code_verifier: str | None = Form(None),
                 refresh_token: str | None = Form(None)):
-    client = await db.get(OAuthClient, client_id or "")
+    client = await get_client(db, client_id or "")
     if client is None:
         return _err("invalid_client", "unknown client_id", 401)
     if grant_type == "authorization_code":
@@ -234,7 +334,8 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
             return _err("invalid_grant", "refresh token is invalid")
         old.revoked, old.refresh_hash = True, None
         result = _issue(db, old.user_id, client, list(old.scopes),
-                        list(old.customer_ids) if old.customer_ids is not None else None)
+                        list(old.customer_ids) if old.customer_ids is not None else None,
+                        dict(old.tool_profile) if old.tool_profile else None)
         await db.commit()
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
     return _err("unsupported_grant_type", grant_type)

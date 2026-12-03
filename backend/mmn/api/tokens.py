@@ -13,6 +13,7 @@ from mmn.api.deps import client_ip, current_user
 from mmn.db import get_db
 from mmn.models import ApiToken, Role, User
 from mmn.security import hash_token, new_token
+from mmn.services import tool_meta
 from mmn.services.audit import audit
 
 router = APIRouter(prefix="/api/tokens", tags=["tokens"])
@@ -96,6 +97,7 @@ class TokenCreate(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ["read"])
     expires_days: int | None = Field(default=90, ge=1, le=3650)
     customer_ids: list[str] | None = Field(default=None, max_length=500)
+    tool_profile: dict | None = None
 
     @field_validator("scopes")
     @classmethod
@@ -119,6 +121,7 @@ class TokenOut(BaseModel):
     kind: str
     last_client: dict
     customer_ids: list[str] | None = None
+    tool_profile: dict | None = None
 
 
 class TokenCreated(TokenOut):
@@ -154,12 +157,14 @@ async def list_connections(db: AsyncSession = Depends(get_db), user: User = Depe
         if client.client_id in out:
             continue
         out[client.client_id] = {"client_id": client.client_id, "client_name": client.client_name,
-                                 "scopes": tok.scopes, "customer_ids": tok.customer_ids, "connected_at": client.created_at,
+                                 "scopes": tok.scopes, "customer_ids": tok.customer_ids,
+                                 "tool_profile": tool_meta.clean_profile(tok.tool_profile),
+                                 "source": client.source, "connected_at": client.created_at,
                                  "last_used_at": tok.last_used_at, "last_client": tok.last_client or {}}
     return list(out.values())
 
 
-@router.delete("/connections/{client_id}", status_code=204)
+@router.delete("/connections/{client_id:path}", status_code=204)
 async def disconnect(client_id: str, request: Request, db: AsyncSession = Depends(get_db),
                      user: User = Depends(current_user)):
     toks = (await db.execute(select(ApiToken).where(ApiToken.user_id == user.id,
@@ -175,7 +180,7 @@ class CustomersIn(BaseModel):
     customer_ids: list[str] | None = Field(default=None, max_length=500)
 
 
-@router.put("/connections/{client_id}/customers")
+@router.put("/connections/{client_id:path}/customers")
 async def set_connection_customers(client_id: str, body: CustomersIn, request: Request,
                                    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Limit an AI app connected through OAuth to some customers (also for its next refresh)."""
@@ -231,7 +236,7 @@ async def change_token_scopes(token_id: str, body: ScopesIn, request: Request, d
     return tok
 
 
-@router.post("/connections/{client_id}/scopes")
+@router.post("/connections/{client_id:path}/scopes")
 async def change_connection_scopes(client_id: str, body: ScopesIn, request: Request,
                                    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Add or remove scopes of an AI app connected through OAuth (also kept on its next refresh)."""
@@ -246,6 +251,63 @@ async def change_connection_scopes(client_id: str, body: ScopesIn, request: Requ
     return {"scopes": toks[0].scopes}
 
 
+# ------------------------------------------------------------------ tool profiles
+class ProfileIn(BaseModel):
+    preset: str | None = None  # a preset key, "custom" or None
+    areas: list[str] | None = None  # None = every area
+    read_only: bool = False
+
+
+def _profile_from(body: ProfileIn) -> dict | None:
+    if body.preset and body.preset != "custom":
+        preset = next((p for p in tool_meta.PRESETS if p.key == body.preset), None)
+        if preset is None:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="unknown_preset")
+        areas = list(preset.areas) if preset.areas is not None else None
+    else:
+        areas = body.areas
+    if areas is not None and set(areas) - set(tool_meta.SELECTABLE_AREAS):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="unknown_area")
+    return tool_meta.clean_profile({"areas": areas, "read_only": body.read_only, "preset": body.preset or "custom"})
+
+
+@router.get("/profiles")
+async def list_profiles(_: User = Depends(current_user)):
+    """The areas and ready-made tool profiles, with how many tools and about how many tokens of tool
+    definitions an AI client loads for each (every scope assumed; the token's scopes can leave out more)."""
+    from mmn.services import mcp_usage
+
+    return await mcp_usage.profiles_overview()
+
+
+@router.put("/{token_id}/profile", response_model=TokenOut)
+async def set_token_profile(token_id: str, body: ProfileIn, request: Request, db: AsyncSession = Depends(get_db),
+                            user: User = Depends(current_user)):
+    tok = await db.get(ApiToken, token_id)
+    if tok is None or tok.revoked or (tok.user_id != user.id and user.role != Role.admin):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    tok.tool_profile = _profile_from(body)
+    await audit(db, "token.profile", user=user, target=tok.name, ip=client_ip(request), profile=tok.tool_profile or "all")
+    await db.commit()
+    return tok
+
+
+@router.put("/connections/{client_id:path}/profile")
+async def set_connection_profile(client_id: str, body: ProfileIn, request: Request,
+                                 db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
+    """Set the tool profile of an AI app connected through OAuth (also kept on its next refresh)."""
+    prof = _profile_from(body)
+    toks = (await db.execute(select(ApiToken).where(ApiToken.user_id == user.id, ApiToken.oauth_client_id == client_id,
+                                                    ApiToken.revoked.is_(False)))).scalars().all()
+    if not toks:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    for t in toks:
+        t.tool_profile = prof
+    await audit(db, "oauth.profile", user=user, target=toks[0].name, ip=client_ip(request), profile=prof or "all")
+    await db.commit()
+    return {"tool_profile": prof}
+
+
 @router.post("", response_model=TokenCreated, status_code=201)
 async def create_token(body: TokenCreate, request: Request, db: AsyncSession = Depends(get_db),
                        user: User = Depends(current_user)):
@@ -254,7 +316,7 @@ async def create_token(body: TokenCreate, request: Request, db: AsyncSession = D
     customer_ids = await clean_customer_ids(db, body.customer_ids)
     raw = TOKEN_PREFIX + new_token(32)
     tok = ApiToken(user_id=user.id, name=body.name, token_hash=hash_token(raw), prefix=raw[:12],
-                   scopes=body.scopes, customer_ids=customer_ids,
+                   scopes=body.scopes, customer_ids=customer_ids, tool_profile=tool_meta.clean_profile(body.tool_profile),
                    expires_at=datetime.now(UTC) + timedelta(days=body.expires_days) if body.expires_days else None)
     db.add(tok)
     await db.flush()
