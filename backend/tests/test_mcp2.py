@@ -4,7 +4,21 @@ from __future__ import annotations
 
 import json
 
-from tests.test_mcp import _init, _rpc
+HEADERS = {"accept": "application/json, text/event-stream", "content-type": "application/json",
+           "mcp-protocol-version": "2025-06-18"}
+
+
+async def _rpc(c, token, method, params=None, id_=1):
+    return await c.post("/mcp/", headers={**HEADERS, "authorization": f"Bearer {token}"},
+                        json={"jsonrpc": "2.0", "id": id_, "method": method, "params": params or {}})
+
+
+async def _init(c, token):
+    r = await _rpc(c, token, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                            "clientInfo": {"name": "test", "version": "1"}})
+    assert r.status_code == 200, r.text
+    return r.json()
+
 
 MODERN = "2026-07-28"
 
