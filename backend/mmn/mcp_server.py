@@ -772,6 +772,30 @@ async def get_node(node: str) -> dict:
 
 
 @tool("nodes", WRITE)
+async def rename_node(node: str, name: str = "") -> dict:
+    """Change the display name of a machine (Proxmox node, server or workstation). Leave `name` empty
+    to use the host name again; it then follows the host name when the machine is renamed."""
+    from mmn.services import agent_hub, nodes
+
+    new = name.strip()
+    if new and not re.fullmatch(r"[A-Za-z0-9._ -]{1,100}", new):
+        raise ToolDenied("name: 1-100 characters, letters, digits, space, dot, dash or underscore")
+    async with sessionmaker()() as db:
+        try:
+            n = await nodes.get_node(db, node)
+        except nodes.NodeError as e:
+            raise ToolDenied(str(e)) from e
+        old = n.name
+        new = new or agent_hub.name_from_hostname(n.hostname)
+        if new.lower() != old.lower() and await agent_hub.name_in_use(db, new, except_id=n.id):
+            raise ToolDenied(f"another machine is already called '{new}': pick another name")
+        n.name = new
+        await db.commit()
+        return {"id": n.id, "old_name": old, "name": n.name, "hostname": n.hostname,
+                "follows_hostname": n.name == agent_hub.name_from_hostname(n.hostname)}
+
+
+@tool("nodes", WRITE)
 async def create_pairing_code(customer: str, label: str | None = None, role: str = "server") -> dict:
     """Create a one-time pairing code (valid 24 hours) for a customer and the install command to run on
     a new machine. role: 'server' or 'workstation' (a PC or laptop) for Linux/Windows machines."""

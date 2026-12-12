@@ -392,7 +392,7 @@ async def enroll(db: AsyncSession, body: EnrollIn, remote_ip: str | None,
     if pc is None or pc.used_at is not None or pc.expires_at < now:
         raise NodeError("this pairing code is unknown, used or expired: create a new one in the app")
     ca = await agent_ca.get_ca(db)
-    name = re.sub(r"[^A-Za-z0-9._-]", "-", (body.hostname or "node").split(".")[0])[:100] or "node"
+    name = agent_hub.name_from_hostname(body.hostname)
     node = await db.get(Node, pc.node_id) if pc.node_id else None
     if node is None:
         node = Node(environment_id=pc.environment_id, name=name, kind=body.kind, hostname=body.hostname or None,
@@ -437,8 +437,15 @@ def _enrolled_server(agents: dict[str, Any], general: dict[str, Any], request_ho
 # ------------------------------------------------------------------ node actions
 async def get_node(db: AsyncSession, node_id: str) -> Node:
     n = await db.get(Node, node_id)
-    if n is None:
-        n = (await db.execute(select(Node).where(func.lower(Node.name) == node_id.lower()))).scalars().first()
+    # By display name, then by host name (e.g. after the machine was renamed in its OS). A name that more than
+    # one machine has is refused rather than guessed, so a call never lands on the wrong machine.
+    for col in (Node.name, Node.hostname):
+        if n is not None:
+            break
+        found = list((await db.execute(select(Node).where(func.lower(col) == node_id.lower()).limit(2))).scalars())
+        if len(found) > 1:
+            raise NodeError(f"more than one machine is called '{node_id}': use its id")
+        n = found[0] if found else None
     if n is None:
         raise NodeError("node not found")
     return n

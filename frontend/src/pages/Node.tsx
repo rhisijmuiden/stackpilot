@@ -473,8 +473,8 @@ function OverviewTab({ n, admin, section }: { n: NodeInfo; admin: boolean; secti
           <Card>
             <CardHeader title={t("px.manage")} />
             <CardBody className="space-y-4">
-              <Field label={t("px.name")}>
-                <div className="flex gap-2"><Input value={rename} onChange={(e) => setRename(e.target.value)} /><Button onClick={() => save.mutate({ name: rename })} disabled={rename === n.name || !rename.trim()}>{t("common.save")}</Button></div>
+              <Field label={t("px.name")} hint={t("px.name_hint")}>
+                <div className="flex gap-2"><Input value={rename} placeholder={n.hostname ?? undefined} onChange={(e) => setRename(e.target.value)} /><Button onClick={() => save.mutate({ name: rename.trim() })} disabled={rename.trim() === n.name}>{t("common.save")}</Button></div>
               </Field>
               <Field label={t("px.environment")}>
                 <Select value={n.environment_id} onChange={(e) => save.mutate({ environment_id: e.target.value })}>
