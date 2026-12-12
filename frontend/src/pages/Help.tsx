@@ -247,7 +247,7 @@ const NOW: { key: string; icon: ReactNode; tools: Cap[] }[] = [
   { key: "audit", icon: <ScrollText />, tools: [{ tool: "get_audit_log", scope: "read" }] },
   { key: "proxmox", icon: <Server />, tools: [
     { tool: "get_overview", scope: "read" }, { tool: "list_nodes", scope: "read" },
-    { tool: "get_node", scope: "read" }, { tool: "create_pairing_code", scope: "nodes" },
+    { tool: "get_node", scope: "read" }, { tool: "rename_node", scope: "nodes" }, { tool: "create_pairing_code", scope: "nodes" },
     { tool: "set_cpu_governor", scope: "nodes" }, { tool: "get_customer_notifications", scope: "read" },
     { tool: "update_customer_notifications", scope: "nodes" }, { tool: "send_node_test_notification", scope: "nodes" },
     { tool: "update_node_agent", scope: "nodes" },

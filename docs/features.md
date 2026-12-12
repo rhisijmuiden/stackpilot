@@ -240,7 +240,7 @@ not shown to the AI and calls are refused (stored as a "block" rule, so it also 
   private cache hints of one minute on the lists).
 - **OAuth 2.1** with dynamic client registration or a Client ID Metadata Document, PKCE and `iss` in the authorization
   response, for Claude, ChatGPT and VS Code, or a personal **API token** for scripts.
-- **242 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
+- **243 tools** across customers, Proxmox, servers, network, cluster, monitoring, deployments, UniFi, backups, updates
   and the gateway itself. See the **[MCP tool reference](mcp-tools.md)**.
 - A connection only sees the tools of its scopes, its customers and its **tool profile** (areas such as Network or
   Backup and restore, optionally read only; set per token and per connected AI app). The picker shows the tools and

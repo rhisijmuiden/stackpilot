@@ -26,6 +26,7 @@
     "refresh": "Vernieuwen"
   },
   "errors": {
+    "node_name_in_use": "Een andere machine heeft deze naam al.",
     "invalid_credentials": "Verkeerde gebruikersnaam of wachtwoord.",
     "too_many_attempts": "Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.",
     "invalid_setup_token": "De installatiecode klopt niet.",
@@ -875,6 +876,7 @@
     "repair": "Opnieuw koppelen",
     "manage": "Beheren",
     "name": "Naam",
+    "name_hint": "Loopt automatisch mee met de hostnaam als de machine een andere naam krijgt, totdat je hem hier aanpast. Leeg: weer de hostnaam gebruiken.",
     "remove_node": "Node verwijderen",
     "remove_title": "{{node}} verwijderen?",
     "remove_text": "De node wordt uit deze app verwijderd en het agentcertificaat werkt niet meer. De agent blijft geïnstalleerd maar verbreekt de verbinding; op de node zelf verandert niets.",

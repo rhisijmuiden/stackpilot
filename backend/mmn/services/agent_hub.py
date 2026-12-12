@@ -11,12 +11,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from mmn.db import sessionmaker
 from mmn.models import Node, NodeJob
@@ -145,12 +146,58 @@ def _clean(v: Any) -> Any:
     return json.loads(raw)
 
 
-def _hello_fields(node: Node, data: dict[str, Any]) -> None:
+def name_from_hostname(hostname: str | None) -> str:
+    """The display name a machine gets from its host name: the first label, with only safe characters."""
+    return re.sub(r"[^A-Za-z0-9._-]", "-", (hostname or "node").split(".")[0])[:100] or "node"
+
+
+def _follow_hostname(node: Node, new_hostname: str, *, name_taken: bool = False) -> None:
+    """When the machine was renamed (e.g. DESKTOP-9QE2088 -> pc-schuur), let the display name follow, but only
+    when nobody changed it by hand: it still equals the name the old host name gave it. ``name_taken``: another
+    machine already has the new name, so the display name stays (an agent must not take over another machine's
+    name and with it the calls meant for that machine)."""
+    old = node.hostname
+    if not new_hostname or not old or new_hostname == old:
+        return
+    new_name = name_from_hostname(new_hostname)
+    # Only a real rename counts: "dc01" -> "DC01" or "pve1" -> "pve1.lan" keeps the name as it is.
+    if node.name == name_from_hostname(old) and new_name.lower() != node.name.lower():
+        if name_taken:
+            log.warning("node %s: host name changed from %s to %s, but another machine is already called %s: "
+                        "display name stays %s", node.id, old, new_hostname, new_name, node.name)
+            return
+        log.info("node %s: host name changed from %s to %s, display name follows: %s", node.id, old, new_hostname,
+                 new_name)
+        node.name = new_name
+
+
+async def name_in_use(db: Any, name: str, *, except_id: str | None = None) -> bool:
+    """Whether another machine of any customer already has this display name (case-insensitive)."""
+    from mmn.services import tenancy
+
+    q = select(Node.id).where(func.lower(Node.name) == name.lower())
+    if except_id:
+        q = q.where(Node.id != except_id)
+    with tenancy.unrestricted():
+        return (await db.execute(q.limit(1))).first() is not None
+
+
+async def _apply_hello(db: Any, node: Node, data: dict[str, Any]) -> None:
+    new_hostname = str(data.get("hostname", ""))[:255]
+    taken = False
+    if new_hostname and node.hostname and name_from_hostname(new_hostname).lower() != node.name.lower():
+        taken = await name_in_use(db, name_from_hostname(new_hostname), except_id=node.id)
+    _hello_fields(node, data, name_taken=taken)
+
+
+def _hello_fields(node: Node, data: dict[str, Any], *, name_taken: bool = False) -> None:
     node.agent_version = str(data.get("agent_version", ""))[:64] or None
     node.os = str(data.get("os", ""))[:32] or None
     node.arch = str(data.get("arch", ""))[:16] or None
     node.install_kind = str(data.get("install", ""))[:16] or None
-    node.hostname = str(data.get("hostname", ""))[:255] or node.hostname
+    new_hostname = str(data.get("hostname", ""))[:255]
+    _follow_hostname(node, new_hostname, name_taken=name_taken)
+    node.hostname = new_hostname or node.hostname
     caps = data.get("capabilities") or []
     node.capabilities = [str(c)[:32] for c in caps][:50] if isinstance(caps, list) else []
     info = data.get("info") if isinstance(data.get("info"), dict) else {}
@@ -199,7 +246,7 @@ async def handle_message(conn: Connection, msg: dict[str, Any]) -> None:
             node.info = {**(node.info or {}), "cluster": _clean(data)}
             node.cluster_name = (str(data.get("name"))[:100] or None) if data.get("name") else None
         elif typ == "hello":
-            _hello_fields(node, data)
+            await _apply_hello(db, node, data)
         elif typ == "guests":
             guests = data.get("guests") if isinstance(data.get("guests"), list) else []
             node.guests = _clean({"at": data.get("at"), "node": data.get("node"), "guests": guests[:2000]})
@@ -221,7 +268,7 @@ async def on_hello(conn: Connection, data: dict[str, Any]) -> None:
         if node is None:
             return
         now = datetime.now(UTC)
-        _hello_fields(node, data)
+        await _apply_hello(db, node, data)
         node.last_seen_at = node.connected_at = now
         node.remote_ip = conn.remote_ip
         # A running agent update is finished once the agent comes back with the new version.

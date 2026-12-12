@@ -265,7 +265,8 @@ async def get_node(node_id: str, db: AsyncSession = Depends(get_db), _: User = D
 
 
 class NodePatch(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._ -]+$")
+    # Empty: use the host name again (the name then follows the host name when the machine is renamed).
+    name: str | None = Field(default=None, max_length=100, pattern=r"^[A-Za-z0-9._ -]*$")
     environment_id: str | None = None
     role: Literal["server", "workstation"] | None = None
 
@@ -274,8 +275,11 @@ class NodePatch(BaseModel):
 async def patch_node(node_id: str, body: NodePatch, request: Request, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
     n = await _node(db, node_id)
-    if body.name:
-        n.name = body.name.strip()
+    if body.name is not None:
+        new_name = body.name.strip() or agent_hub.name_from_hostname(n.hostname)
+        if new_name.lower() != n.name.lower() and await agent_hub.name_in_use(db, new_name, except_id=n.id):
+            raise HTTPException(409, "node_name_in_use")
+        n.name = new_name
     if body.environment_id and body.environment_id != n.environment_id:
         try:
             env = await nodes.get_environment(db, body.environment_id)

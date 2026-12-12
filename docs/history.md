@@ -283,9 +283,15 @@ maintenance, investigate an incident, backup check), `get_job` follows every bac
 Metadata Documents and `iss` in the authorization response. CI checks the tool list (areas, titles, description
 length, paging, output schemas, token budget) and `evals/` has 10 evaluation questions. No agent update is needed.
 
-Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1, v0.29.1) are listed on the releases page. v0.27.1: the
+Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1, v0.29.1, v0.33.1) are listed on the releases page. v0.27.1: the
 Windows agent marks its own restart after a self-update (event 7031) as expected in the event log, and a command
 that times out now stops together with the processes it started. v0.29.1: an official template in the library keeps following the CPU architecture it was added
 with (Proxmox VE now publishes Debian 13 for amd64 and arm64 under one name, and the library jumped to arm64); entries
 that moved to arm64 go back to amd64 at the next index refresh, the catalog shows the architecture, and a container
 cannot be created from a template for another architecture than the node's.
+v0.33.1: when a machine is renamed in its operating system (e.g. DESKTOP-9QE2088 becomes pc-schuur), its display name
+follows the new host name, unless someone changed the display name by hand or another machine already has that
+name (an agent cannot take over another machine's name). A name or host name that more than one machine has is refused
+by the tools ("use its id") instead of guessed. The new MCP tool `rename_node` changes a
+display name (empty: back to the host name), tools find a machine by its host name too, and an empty name in the web
+interface also means "use the host name". No agent update is needed.
