@@ -62,7 +62,8 @@
     "not_approver": "This passkey is not an approver key.",
     "hardware_required": "Only a hardware key may approve.",
     "invalid_recovery_code": "This recovery code is not valid or was already used.",
-    "kill_switch": "All AI is stopped (kill switch)."
+    "kill_switch": "All AI is stopped (kill switch).",
+    "base_url_required": "In strict mode the app address may not be empty: passkeys and approval links depend on it."
   },
   "nav": {
     "section": {
@@ -6691,7 +6692,37 @@
       "oauth_registration": "Open registration for a new AI connection",
       "oauth_connect": "Connect an AI app",
       "token_create": "Create an API token",
-      "ai_clear_lock": "Clear the lock of an AI connection"
+      "ai_clear_lock": "Clear the lock of an AI connection",
+      "ai_read_while_locked": "Let an AI connection read while locked",
+      "ai_policy": "Change the AI guardrails",
+      "ai_settings": "Change the AI settings",
+      "user_create": "Create a user",
+      "user_update": "Change a user",
+      "user_delete": "Delete a user",
+      "token_change": "Change an API token",
+      "settings_base_url": "Change the address of the app",
+      "mail_settings": "Change the mail settings",
+      "pairing_create": "Make a pairing code for an agent",
+      "agent_update": "Update an agent",
+      "update_channel": "Change the update channel",
+      "update_install": "Install an update of the app",
+      "firewall_change": "Change a firewall",
+      "netsec_watch": "Change network security monitoring",
+      "task_save": "Save a scheduled task that runs unattended",
+      "deployment_save": "Save a deployment",
+      "runbook_save": "Save a runbook",
+      "remediation_save": "Save an automatic remediation rule",
+      "console_open": "Open a console or shell",
+      "node_exec": "Run a command on a machine",
+      "guest_destroy": "Destroy a VM or container",
+      "guest_rollback": "Roll back to a snapshot",
+      "restore": "Restore a backup",
+      "transfer_start": "Copy data between machines",
+      "task_run": "Run a scheduled task now",
+      "deployment_run": "Run a deployment now",
+      "runbook_run": "Start a runbook",
+      "workstation_action": "Run an action on a workstation",
+      "script_install": "Install a community script"
     },
     "stepup": {
       "title": "Confirm with your passkey",
@@ -6858,7 +6889,12 @@
       "approve_passkey": "Approve with passkey",
       "unsigned_title": "This approval is not signed",
       "unsigned": "There is no approver key yet, so this approval only relies on your session.",
-      "one_by_one": "Each proposal is approved on its own with your passkey: open it to check and sign."
+      "one_by_one": "Each proposal is approved on its own with your passkey: open it to check and sign.",
+      "secrets": "Secret-like arguments",
+      "secret_meta": "{{length}} characters · sha256 {{hash}}…",
+      "secret_show": "Show",
+      "secret_hide": "Hide",
+      "secret_vault": "Vault secret: never shown"
     },
     "floor": {
       "title": "Protected actions",
@@ -6930,8 +6966,8 @@
     "signed": {
       "by": "Signed by {{name}} on {{when}}",
       "migration": "existing before v0.34",
-      "not": "Not signed — save again",
-      "not_hint": "Changed since it was signed: it does not run unattended until an admin saves it again (with a passkey)."
+      "not": "Not signed — an approver must save it",
+      "not_hint": "Not signed (changed since, or saved without an approver passkey): it does not run unattended until an admin saves it with an approver passkey."
     }
   }
 }

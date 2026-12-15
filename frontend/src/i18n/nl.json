@@ -62,7 +62,8 @@
     "not_approver": "Deze passkey is geen goedkeurder-sleutel.",
     "hardware_required": "Alleen een hardwaresleutel mag goedkeuren.",
     "invalid_recovery_code": "Deze herstelcode is niet geldig of al gebruikt.",
-    "kill_switch": "Alle AI is gestopt (noodstop)."
+    "kill_switch": "Alle AI is gestopt (noodstop).",
+    "base_url_required": "In strikte modus mag het adres van de app niet leeg zijn: passkeys en goedkeuringslinks hangen ervan af."
   },
   "nav": {
     "section": {
@@ -6691,7 +6692,37 @@
       "oauth_registration": "Registratie voor een nieuwe AI-koppeling openen",
       "oauth_connect": "Een AI-app koppelen",
       "token_create": "Een API-token maken",
-      "ai_clear_lock": "De vergrendeling van een AI-verbinding opheffen"
+      "ai_clear_lock": "De vergrendeling van een AI-verbinding opheffen",
+      "ai_read_while_locked": "Een AI-koppeling laten lezen terwijl hij vergrendeld is",
+      "ai_policy": "De AI-vangrails wijzigen",
+      "ai_settings": "De AI-instellingen wijzigen",
+      "user_create": "Een gebruiker aanmaken",
+      "user_update": "Een gebruiker wijzigen",
+      "user_delete": "Een gebruiker verwijderen",
+      "token_change": "Een API-token wijzigen",
+      "settings_base_url": "Het adres van de app wijzigen",
+      "mail_settings": "De mailinstellingen wijzigen",
+      "pairing_create": "Een koppelcode voor een agent maken",
+      "agent_update": "Een agent bijwerken",
+      "update_channel": "Het updatekanaal wijzigen",
+      "update_install": "Een update van de app installeren",
+      "firewall_change": "Een firewall wijzigen",
+      "netsec_watch": "Netwerkbeveiligingsbewaking wijzigen",
+      "task_save": "Een geplande taak opslaan die zelfstandig draait",
+      "deployment_save": "Een deployment opslaan",
+      "runbook_save": "Een runbook opslaan",
+      "remediation_save": "Een regel voor automatisch herstel opslaan",
+      "console_open": "Een console of shell openen",
+      "node_exec": "Een opdracht op een machine uitvoeren",
+      "guest_destroy": "Een VM of container vernietigen",
+      "guest_rollback": "Terugzetten naar een snapshot",
+      "restore": "Een back-up terugzetten",
+      "transfer_start": "Gegevens tussen machines kopiëren",
+      "task_run": "Een geplande taak nu uitvoeren",
+      "deployment_run": "Een deployment nu uitvoeren",
+      "runbook_run": "Een runbook starten",
+      "workstation_action": "Een actie op een werkplek uitvoeren",
+      "script_install": "Een communityscript installeren"
     },
     "stepup": {
       "title": "Bevestig met je passkey",
@@ -6858,7 +6889,12 @@
       "approve_passkey": "Goedkeuren met passkey",
       "unsigned_title": "Deze goedkeuring wordt niet ondertekend",
       "unsigned": "Er is nog geen goedkeurder-sleutel, dus deze goedkeuring leunt alleen op je sessie.",
-      "one_by_one": "Elk voorstel keur je apart goed met je passkey: open het om te controleren en te ondertekenen."
+      "one_by_one": "Elk voorstel keur je apart goed met je passkey: open het om te controleren en te ondertekenen.",
+      "secrets": "Geheim-achtige argumenten",
+      "secret_meta": "{{length}} tekens · sha256 {{hash}}…",
+      "secret_show": "Tonen",
+      "secret_hide": "Verbergen",
+      "secret_vault": "Kluisgeheim: wordt nooit getoond"
     },
     "floor": {
       "title": "Beschermde acties",
@@ -6930,8 +6966,8 @@
     "signed": {
       "by": "Ondertekend door {{name}} op {{when}}",
       "migration": "bestond al vóór v0.34",
-      "not": "Niet ondertekend — opnieuw opslaan",
-      "not_hint": "Gewijzigd sinds de ondertekening: dit draait niet zelfstandig tot een beheerder het opnieuw opslaat (met een passkey)."
+      "not": "Niet ondertekend — een goedkeurder moet opslaan",
+      "not_hint": "Niet ondertekend (gewijzigd, of opgeslagen zonder goedkeurder-passkey): dit draait niet zelfstandig tot een beheerder het opslaat met een goedkeurder-passkey."
     }
   }
 }
