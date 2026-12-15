@@ -419,10 +419,7 @@ async def _refresh_reuse(db: AsyncSession, used: OAuthUsedRefresh, request: Requ
     name = toks[0].name if toks else "?"
     await audit(db, "oauth.refresh_reuse", source="mcp", target=name, ip=client_ip(request), success=False,
                 family=used.family, revoked=len(toks))
-    await ai_notify.security_alert(db, f"AI connection revoked: {name}",
-                                   f"An old refresh token of the AI connection {name} was used again (from "
-                                   f"{client_ip(request) or '?'}). That means a copy of it exists somewhere else. "
-                                   "Stackpilot revoked the connection; connect the AI app again.")
+    await ai_notify.security_alert(db, "refresh_reuse", name=name, ip=client_ip(request) or "?")
 
 
 @router.post("/oauth/revoke", include_in_schema=False)

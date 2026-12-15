@@ -137,13 +137,16 @@ async def send_test(db: AsyncSession, channel: str) -> None:
 
 
 # ------------------------------------------------------------------ security alerts (security phase 0)
-async def security_alert(db: AsyncSession, title: str, body: str, link: str | None = None) -> None:
+async def security_alert(db: AsyncSession, key: str, link: str | None = None, **params: Any) -> None:
     """Tell every admin right away that something security related happened (a locked AI connection, a reused
     refresh token, a honeytoken, the kill switch): an app notification and a mail to every active admin with
-    an address, whatever the approval channels say. Never raises."""
-    # TODO(DevPiet): the text is English only; add i18n keys (en + nl) for the security mails.
+    an address, whatever the approval channels say. ``key`` names the texts ``security.<key>.title`` and
+    ``security.<key>.body`` in mmn/i18n.py; every admin gets the mail in their own language, the app notification
+    is in the app's default language. Never raises."""
     try:
-        events.publish("security.alert", {"title": title, "body": body, "link": link})
+        default = (await get_setting(db, "general")).get("default_language") or "en"
+        events.publish("security.alert", {"key": key, "title": t(default, f"security.{key}.title", **params),
+                                          "body": t(default, f"security.{key}.body", **params), "link": link})
     except Exception:  # noqa: BLE001
         log.exception("security alert event")
     try:
@@ -152,8 +155,11 @@ async def security_alert(db: AsyncSession, title: str, body: str, link: str | No
         if not (await get_setting(db, "mail")).get("enabled"):
             return
         admins = (await db.execute(select(User).where(User.role == Role.admin, User.is_active.is_(True)))).scalars().all()
-        to = [u.email for u in admins if u.email]
-        if not to:
+        by_lang: dict[str, list[str]] = {}
+        for u in admins:
+            if u.email:
+                by_lang.setdefault(u.language if u.language in ("en", "nl") else "en", []).append(u.email)
+        if not by_lang:
             return
         if link is None:
             from mmn.services.links import public_base_url
@@ -161,8 +167,12 @@ async def security_alert(db: AsyncSession, title: str, body: str, link: str | No
             base = await public_base_url(db)
             link = f"{base}/ai" if base else None
         app = (await get_setting(db, "general"))["app_name"]
-        await send_mail(db, to, MailContent(subject=f"[{app}] Security: {title}", title=title, paragraphs=[body],
-                                            muted=[], button_url=link, button_label="Open Stackpilot" if link else None))
+        for lang, to in by_lang.items():
+            title = t(lang, f"security.{key}.title", **params)
+            await send_mail(db, to, MailContent(
+                subject=t(lang, "security.mail.subject", app=app, title=title), title=title,
+                paragraphs=[t(lang, f"security.{key}.body", **params)], muted=[], button_url=link,
+                button_label=t(lang, "security.mail.button", app=app) if link else None), lang)
     except Exception:  # noqa: BLE001 - an alert must never break the caller
         log.exception("security alert mail")
 
@@ -184,7 +194,5 @@ async def unlock_request(db: AsyncSession, token_id: str, token_name: str) -> bo
     from mmn.services.links import public_base_url
 
     base = await public_base_url(db)
-    await security_alert(db, f"{token_name} wants access",
-                         f"The AI connection {token_name} is locked and tried to work. Unlock it in Stackpilot "
-                         "with your passkey if this is you.", f"{base}/ai" if base else None)
+    await security_alert(db, "unlock_request", f"{base}/ai" if base else None, name=token_name)
     return True

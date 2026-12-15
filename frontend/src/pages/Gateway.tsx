@@ -14,8 +14,6 @@ import {
   KeyRound,
   Lock,
   Mail,
-  OctagonPause,
-  Play,
   Plus,
   ShieldCheck,
   ShieldQuestion,
@@ -202,66 +200,6 @@ function useGatewayInvalidate() {
       qc.invalidateQueries({ queryKey: [k] });
     }
   };
-}
-
-/* ------------------------------------------------------------------ kill switch */
-export function PauseControl({ paused, compact }: { paused: boolean; compact?: boolean }) {
-  const { t } = useTranslation();
-  const invalidate = useGatewayInvalidate();
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState("");
-  const [reads, setReads] = useState(false);
-  const pause = useMutation({
-    mutationFn: () => post("api/gateway/pause", { note, pause_reads: reads }),
-    onSuccess: () => { invalidate(); setOpen(false); toast.success(t("gw.pause.paused_toast")); },
-  });
-  const resume = useMutation({
-    mutationFn: () => post("api/gateway/resume"),
-    onSuccess: () => { invalidate(); toast.success(t("gw.pause.resumed_toast")); },
-  });
-  if (paused) {
-    return (
-      <Button size={compact ? "sm" : "md"} variant="dark" loading={resume.isPending} onClick={() => resume.mutate()}>
-        <Play /> {t("gw.pause.resume")}
-      </Button>
-    );
-  }
-  return (
-    <>
-      <Button size={compact ? "sm" : "md"} variant="danger" onClick={() => { setNote(""); setReads(false); setOpen(true); }}>
-        <OctagonPause /> {t("gw.pause.button")}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen} title={t("gw.pause.title")} description={t("gw.pause.desc")}
-        footer={<><Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button><Button variant="danger" loading={pause.isPending} onClick={() => pause.mutate()}><OctagonPause /> {t("gw.pause.confirm")}</Button></>}>
-        <div className="space-y-4">
-          <Field label={t("gw.pause.note")} hint={t("gw.pause.note_hint")}>
-            <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t("gw.pause.note_ph")} maxLength={500} />
-          </Field>
-          <Switch checked={reads} onCheckedChange={setReads} label={t("gw.pause.reads")} description={t("gw.pause.reads_hint")} />
-        </div>
-      </Dialog>
-    </>
-  );
-}
-
-/** Banner shown on every page while AI actions are paused. */
-export function PausedBanner() {
-  const { t } = useTranslation();
-  const { user } = useAuth();
-  const st = useQuery({ queryKey: ["gateway-status"], queryFn: () => get<GatewayStatus>("api/gateway/status"), refetchInterval: 60_000 });
-  const sec = useSecurityStatus();
-  // The kill switch (v0.34.0) has its own banner; this one only covers an older pause.
-  if (!st.data?.paused || sec.data?.kill_switch?.on) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-offline/30 bg-offline-soft px-4 py-2.5 text-sm lg:px-8">
-      <OctagonPause className="size-4 text-offline" />
-      <span className="flex-1">
-        <span className="font-bold">{t("gw.pause.banner")}</span>{" "}
-        <span className="text-muted">{st.data.paused_by && t("gw.pause.banner_by", { name: st.data.paused_by })}{st.data.pause_note ? ` · ${st.data.pause_note}` : ""}</span>
-      </span>
-      {user?.role === "admin" && <PauseControl paused compact />}
-    </div>
-  );
 }
 
 /* ------------------------------------------------------------------ approval dialog */

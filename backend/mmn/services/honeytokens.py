@@ -125,6 +125,7 @@ async def call_trips(db: AsyncSession, tool: str, args: dict[str, Any]) -> str |
 
 async def trip(db: AsyncSession, *, token_id: str | None, token_name: str | None, tool: str, what: str) -> None:
     """The alarm. The caller commits."""
+    from mmn.i18n import Tr
     from mmn.services import floor
     from mmn.services.audit import audit
 
@@ -132,7 +133,7 @@ async def trip(db: AsyncSession, *, token_id: str | None, token_name: str | None
                 token_id=token_id)
     if token_id:
         await floor.lock_token(db, token_id, "honeytoken", revoke_family=True,
-                               detail=f"It touched a decoy ({what}) with {tool}: nobody legitimate does that.")
+                               detail=Tr("security.detail.honeytoken", what=what, tool=tool))
     else:
         await floor.kill_switch_on(db, "honeytoken", f"a decoy ({what}) was touched with {tool}")
 

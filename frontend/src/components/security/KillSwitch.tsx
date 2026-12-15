@@ -31,8 +31,9 @@ export function useKillSwitch() {
   return { on, off };
 }
 
-/** Pending resume: kill switch off, AI runs again at resume_at. */
-export const isResuming = (k: KillSwitchState | undefined, now = Date.now()) => !!k && !k.on && !!k.resume_at && new Date(k.resume_at).getTime() > now;
+/** Pending resume: an approver signed "Resume"; the kill switch stays on (AI stopped) until resume_at, when the
+ * server's scheduler switches it off (the countdown stays at 0:00 until the status says so). */
+export const isResuming = (k: KillSwitchState | undefined) => !!k && k.on && !!k.resume_at;
 
 /** The big red button for the command center. Shows "Resume" or the countdown when the kill switch is on. */
 export function StopAllAiButton({ className }: { className?: string }) {
@@ -41,14 +42,14 @@ export function StopAllAiButton({ className }: { className?: string }) {
   const { on, off } = useKillSwitch();
   const k = status.data?.kill_switch;
   const now = useNow(1000, isResuming(k));
-  if (k?.on) {
+  if (k?.on && !isResuming(k)) {
     return (
       <Button size="lg" variant="dark" className={className} loading={off.isPending} onClick={() => off.mutate()}>
         {!off.isPending && <Play />} {t("security.ks.resume")}
       </Button>
     );
   }
-  if (isResuming(k, now)) {
+  if (isResuming(k)) {
     return (
       <div className={cn("flex flex-wrap items-center gap-2", className)}>
         <span className="inline-flex h-11 items-center gap-2 rounded-md bg-warning-soft px-4 text-sm font-semibold" role="timer" aria-live="off">
@@ -77,7 +78,7 @@ export function KillSwitchBanner() {
   const { on, off } = useKillSwitch();
   const k = status.data?.kill_switch;
   const now = useNow(1000, isResuming(k));
-  if (k?.on) {
+  if (k?.on && !isResuming(k)) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 border-b border-black/20 bg-[#c23434] px-4 py-2.5 text-sm text-white lg:px-8">
         <OctagonX className="size-5 shrink-0" aria-hidden />
@@ -95,7 +96,7 @@ export function KillSwitchBanner() {
       </div>
     );
   }
-  if (isResuming(k, now)) {
+  if (isResuming(k)) {
     return (
       <div role="status" className="flex flex-wrap items-center gap-3 border-b border-warning/40 bg-warning-soft px-4 py-2.5 text-sm lg:px-8">
         <TimerReset className="size-5 shrink-0 text-warning" aria-hidden />

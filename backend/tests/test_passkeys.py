@@ -15,6 +15,7 @@ from webauthn_soft import SoftAuthenticator
 
 from mmn.db import sessionmaker
 from mmn.models import RecoveryCode, UserSession, WebAuthnChallenge, WebAuthnCredential
+from mmn.services.floor import reset_strict_cache
 from mmn.services.settings_store import set_setting
 
 
@@ -38,6 +39,7 @@ async def passkey_env():
             await set_setting(db, "security", {"passkeys_required_for_admins": False, "hardware_approvers_only": False,
                                                "resume_delay_minutes": 10})
             await db.commit()
+        reset_strict_cache()
 
     await clean()
     yield
@@ -54,8 +56,11 @@ async def enroll(c: httpx.AsyncClient, auth: SoftAuthenticator, *, name: str = "
     return await c.post("/api/security/passkeys/register/verify", json=body)
 
 
-async def stepup(c: httpx.AsyncClient, auth: SoftAuthenticator, action: str, payload) -> dict[str, str]:
-    r = await c.post("/api/security/stepup/options", json={"action": action, "payload": payload})
+async def stepup(c: httpx.AsyncClient, auth: SoftAuthenticator, action: str, payload, method: str,
+                 path: str) -> dict[str, str]:
+    """A step-up token for exactly one request: action, method, path and body."""
+    r = await c.post("/api/security/stepup/options",
+                     json={"action": action, "payload": payload, "method": method, "path": path})
     assert r.status_code == 200, r.text
     opts = r.json()
     r = await c.post("/api/security/stepup/verify",
@@ -190,33 +195,42 @@ async def test_stepup(admin_client, passkey_env):
     assert r.json()["detail"]["code"] == "stepup_required" and r.json()["detail"]["action"] == "user.create"
 
     # A step-up for another body (or another action) does not fit.
-    h = await stepup(c, key, "user.create", {**body, "role": "admin"})
+    h = await stepup(c, key, "user.create", {**body, "role": "admin"}, "POST", "/api/users")
     assert (await c.post("/api/users", json=body, headers=h)).status_code == 403
-    h = await stepup(c, key, "user.delete", body)
+    h = await stepup(c, key, "user.delete", body, "POST", "/api/users")
     assert (await c.post("/api/users", json=body, headers=h)).status_code == 403
 
-    h = await stepup(c, key, "user.create", body)
+    h = await stepup(c, key, "user.create", body, "PUT", "/api/users")  # another method does not fit
+    assert (await c.post("/api/users", json=body, headers=h)).status_code == 403
+    h = await stepup(c, key, "user.create", body, "POST", "/api/users")
     r = await c.post("/api/users", json=body, headers=h)
     assert r.status_code == 201, r.text
     # Single use.
     r = await c.post("/api/users", json={**body, "username": "stepup-user2"}, headers=h)
     assert r.status_code == 403
 
-    # Bodyless requests hash as {}.
-    uid = (await c.get("/api/users")).json()
-    uid = next(u["id"] for u in uid if u["username"] == "stepup-user")
+    # Bodyless requests hash as {}, bound to their path: a token for another user's DELETE does not fit, and a
+    # refused request does not use up the token it carried.
+    users = (await c.get("/api/users")).json()
+    uid = next(u["id"] for u in users if u["username"] == "stepup-user")
     r = await c.delete(f"/api/users/{uid}")
-    assert r.status_code == 403 and r.json()["detail"]["payload"] == {}
-    h = await stepup(c, key, "user.delete", {})
+    d = r.json()["detail"]
+    assert r.status_code == 403 and d["payload"] == {} and d["method"] == "DELETE" and d["path"] == f"/api/users/{uid}"
+    h = await stepup(c, key, "user.delete", {}, d["method"], d["path"])
+    other = next(u["id"] for u in users if u["username"] == "admin")
+    r = await c.delete(f"/api/users/{other}", headers=h)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
     assert (await c.delete(f"/api/users/{uid}", headers=h)).status_code == 204
 
     # read_while_locked on an AI connection: on needs a step-up, off does not.
     tok = (await c.post("/api/tokens", json={"name": "rwl", "scopes": ["read"]},
-                        headers=await stepup(c, key, "token.create", {"name": "rwl", "scopes": ["read"]}))).json()
+                        headers=await stepup(c, key, "token.create", {"name": "rwl", "scopes": ["read"]}, "POST",
+                                             "/api/tokens"))).json()
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": True})
     assert r.status_code == 403 and r.json()["detail"]["action"] == "token.update"
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": True},
-                      headers=await stepup(c, key, "token.update", {"read_while_locked": True}))
+                      headers=await stepup(c, key, "token.update", {"read_while_locked": True}, "PATCH",
+                                         f"/api/tokens/{tok['id']}"))
     assert r.status_code == 200 and r.json()["read_while_locked"] is True
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": False})
     assert r.status_code == 200 and r.json()["read_while_locked"] is False
@@ -226,13 +240,32 @@ async def test_stepup(admin_client, passkey_env):
     assert r.json()["locked_reason"] == "manual"
     body = {"token_ids": [tok["id"]], "hours": 2}
     r = await c.post("/api/security/ai-connections/unlock", json=body,
-                     headers=await stepup(c, key, "ai.unlock", body))
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
     assert r.status_code == 200 and r.json()["count"] == 1
+
+    # A honeytoken (or refresh reuse) lock survives a normal unlock; only clear-lock (approver) lifts it.
+    from mmn.models import ApiToken
+
+    async with sessionmaker()() as db:
+        t = await db.get(ApiToken, tok["id"])
+        t.locked_reason, t.locked_at, t.unlocked_until = "honeytoken", datetime.now(UTC), None
+        await db.commit()
+    r = await c.post("/api/security/ai-connections/unlock", json=body,
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+    assert r.status_code == 200 and r.json()["count"] == 0 and r.json()["still_locked"][0]["token_id"] == tok["id"]
+    path = f"/api/security/ai-connections/{tok['id']}/clear-lock"
+    r = await c.post(path, json={})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
+    r = await c.post(path, json={}, headers=await stepup(c, key, "ai.clear_lock", {}, "POST", path))
+    assert r.status_code == 200 and r.json()["locked_reason"] is None and r.json()["locked"] is True
+    r = await c.post("/api/security/ai-connections/unlock", json=body,
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+    assert r.json()["count"] == 1
 
     # The vault: a passkey replaces the password.
     r = await c.post("/api/vault/unlock", json={"password": ADMIN["password"]})
     assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
-    h = await stepup(c, key, "vault.unlock", {})
+    h = await stepup(c, key, "vault.unlock", {}, "POST", "/api/vault/unlock")
     r = await c.post("/api/vault/unlock", json={}, headers=h)
     assert r.status_code == 200 and r.json()["unlocked"] is True
 
@@ -245,12 +278,14 @@ async def test_second_passkey_and_approvers(admin_client, passkey_env):
     assert r.status_code == 403
     phone = SoftAuthenticator(synced=True)
     r = await enroll(c, phone, name="Phone", password=None,
-                     headers=await stepup(c, key, "passkey.add", {"name": "Phone", "password": None}))
+                     headers=await stepup(c, key, "passkey.add", {"name": "Phone", "password": None}, "POST",
+                                         "/api/security/passkeys/register/options"))
     assert r.status_code == 201 and r.json()["is_approver"] is False and r.json()["backup_eligible"] is True
     phone_id = r.json()["id"]
 
     # Approver-only actions refuse a non-approver passkey.
-    r = await c.post("/api/security/stepup/options", json={"action": "killswitch.off", "payload": {}})
+    r = await c.post("/api/security/stepup/options", json={"action": "killswitch.off", "payload": {}, "method": "POST",
+                                                                   "path": "/api/security/kill-switch/off"})
     opts = r.json()
     assert [x["id"] for x in opts["options"]["allowCredentials"]] == [key.id]
     r = await c.post("/api/security/stepup/verify",
@@ -261,20 +296,23 @@ async def test_second_passkey_and_approvers(admin_client, passkey_env):
     await set_security(hardware_approvers_only=True)
     synced = SoftAuthenticator(synced=True)
     r = await c.post("/api/security/passkeys/register/options", json={"name": "Synced"},
-                     headers=await stepup(c, key, "passkey.add", {"name": "Synced"}))
+                     headers=await stepup(c, key, "passkey.add", {"name": "Synced"}, "POST",
+                                         "/api/security/passkeys/register/options"))
     opts = r.json()
     body = {"challenge_id": opts["challenge_id"], "credential": synced.register(opts["options"]), "approver": True}
     r = await c.post("/api/security/passkeys/register/verify", json=body,
-                     headers=await stepup(c, key, "passkey.add_approver", body))
+                     headers=await stepup(c, key, "passkey.add_approver", body, "POST",
+                                         "/api/security/passkeys/register/verify"))
     assert r.status_code == 409 and r.json()["detail"] == "hardware_required"
 
     # The last approver can't be removed; another passkey can.
     keys = {p["name"]: p["id"] for p in (await c.get("/api/security/passkeys")).json()}
     r = await c.delete(f"/api/security/passkeys/{keys['YubiKey']}",
-                       headers=await stepup(c, key, "passkey.remove", {}))
+                       headers=await stepup(c, key, "passkey.remove", {}, "DELETE",
+                                            f"/api/security/passkeys/{keys['YubiKey']}"))
     assert r.status_code == 409
     r = await c.delete(f"/api/security/passkeys/{phone_id}",
-                       headers=await stepup(c, key, "passkey.remove", {}))
+                       headers=await stepup(c, key, "passkey.remove", {}, "DELETE", f"/api/security/passkeys/{phone_id}"))
     assert r.status_code == 204
 
 

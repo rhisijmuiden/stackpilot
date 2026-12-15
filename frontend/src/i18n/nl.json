@@ -2750,22 +2750,6 @@
       "new": "{{who}} vraagt goedkeuring: {{tool}}",
       "test": "Test: meldingen over goedkeuringen komen in deze browser aan."
     },
-    "pause": {
-      "button": "Alle AI-acties pauzeren",
-      "resume": "AI-acties hervatten",
-      "title": "Alle AI-acties pauzeren?",
-      "desc": "Elke AI-call die iets wijzigt wordt direct geweigerd, voor alle klanten en alle tokens, tot je hervat. Wachtende goedkeuringen blijven wachten.",
-      "note": "Reden (optioneel)",
-      "note_hint": "De AI en de balk bovenin tonen dit.",
-      "note_ph": "Storing op het klantcluster",
-      "reads": "Ook lezen stoppen",
-      "reads_hint": "Dan kan de AI ook niets meer bekijken (alleen goedkeuringen opvragen).",
-      "confirm": "Nu pauzeren",
-      "paused_toast": "AI-acties zijn gepauzeerd",
-      "resumed_toast": "AI-acties lopen weer",
-      "banner": "Alle AI-acties zijn gepauzeerd.",
-      "banner_by": "Door {{name}}"
-    },
     "cc": {
       "subtitle": "De gateway tussen je AI en je hele omgeving: wat hij doet, wat op jou wacht en hoe je klanten ervoor staan.",
       "pending": "Wacht op jou",
@@ -6706,7 +6690,8 @@
       "security_settings": "Beveiligingsinstellingen wijzigen",
       "oauth_registration": "Registratie voor een nieuwe AI-koppeling openen",
       "oauth_connect": "Een AI-app koppelen",
-      "token_create": "Een API-token maken"
+      "token_create": "Een API-token maken",
+      "ai_clear_lock": "De vergrendeling van een AI-verbinding opheffen"
     },
     "stepup": {
       "title": "Bevestig met je passkey",
@@ -6854,7 +6839,12 @@
       "not_enforced": "Vergrendelen werkt zodra er een goedkeurder-sleutel is. Tot die tijd zijn koppelingen niet vergrendeld.",
       "none": "Geen AI-koppelingen",
       "none_hint": "Koppel Claude, ChatGPT of Copilot, dan verschijnen ze hier.",
-      "view_all": "Alle {{count}} koppelingen tonen"
+      "view_all": "Alle {{count}} koppelingen tonen",
+      "clear_lock": "Vergrendeling opheffen",
+      "clear_lock_named": "Vergrendeling van {{name}} opheffen",
+      "clear_lock_hint": "Deze verbinding heeft een lokaas aangeraakt of een oude vernieuwingstoken hergebruikt: een gewone ontgrendeling heft dat niet op. Hef dit alleen op als je weet wat er gebeurd is.",
+      "cleared_toast": "Vergrendeling opgeheven. Ontgrendel de verbinding om hem weer te laten werken.",
+      "still_locked": "{{count}} verbinding(en) blijven vergrendeld (lokaas of hergebruikte token): gebruik daar \"Vergrendeling opheffen\"."
     },
     "appr": {
       "summary": "Wat je goedkeurt",

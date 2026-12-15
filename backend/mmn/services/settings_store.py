@@ -68,12 +68,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "timezone": "Europe/Amsterdam",  # time zone of scheduled tasks
     },
     "ai_gateway": {
-        # Kill switch: refuse every AI (MCP) call that is not read-only.
-        "paused": False,
-        "pause_reads": False,
-        "pause_note": "",
-        "paused_by": None,
-        "paused_at": None,
+        # v0.34.0: "pause all AI actions" is the kill switch (security.kill_switch); gateway.gateway_settings
+        # reports paused / pause_note / paused_by / paused_at from there. Nothing stores them here any more.
         # How long an MCP call that needs approval waits for a decision before it answers "pending".
         "approval_wait_seconds": 25,
         "approval_expiry_hours": 24,
@@ -143,6 +139,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "kill_switch_at": None,
         "kill_switch_note": "",
         "kill_switch_resume_at": None,  # ISO time: goes off then, unless switched on again
+        "kill_switch_resume_by": None,  # the approver who signed the resume
         "honey_token_hash": None,
     },
     "vault": {

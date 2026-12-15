@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mmn.i18n import Tr
 from mmn.services.settings_store import DEFAULTS, get_setting
 
 VAULT_TOOLS = frozenset({"reveal_credential", "run_with_credential"})
@@ -33,7 +34,7 @@ _windows: dict[tuple[str, str], deque[float]] = {}
 class RateLimited(Exception):
     """The call is refused; ``locked`` says whether the token was locked as well."""
 
-    def __init__(self, message: str, *, locked: bool = False, reason: str | None = None) -> None:
+    def __init__(self, message: str, *, locked: bool = False, reason: Tr | None = None) -> None:
         super().__init__(message)
         self.locked = locked
         self.reason = reason
@@ -78,17 +79,17 @@ async def check(db: AsyncSession, token_id: str, tool: str, risk: str) -> None:
     now = time.monotonic()
     if tool in VAULT_TOOLS and _hit(token_id, "vault", 3600.0, now) > lim["vault_per_hour"]:
         raise RateLimited("rate limit: too many uses of the vault", locked=True,
-                          reason=f"more than {lim['vault_per_hour']} vault uses in an hour")
+                          reason=Tr("security.detail.vault", n=lim["vault_per_hour"]))
     if risk == "read":
         if _hit(token_id, "read", 60.0, now) > lim["read_per_min"]:
             if _hit(token_id, "refused", REFUSAL_WINDOW, now) >= REFUSALS_TO_LOCK:
                 raise RateLimited("rate limit", locked=True,
-                                  reason=f"{REFUSALS_TO_LOCK} calls above the read limit within 10 minutes")
+                                  reason=Tr("security.detail.reads", n=REFUSALS_TO_LOCK))
             raise RateLimited("rate limit: too many calls; wait a minute")
         return
     if _hit(token_id, "write", 3600.0, now) > lim["write_per_hour"]:
         raise RateLimited("rate limit: too many changing calls", locked=True,
-                          reason=f"more than {lim['write_per_hour']} changing calls in an hour")
+                          reason=Tr("security.detail.writes", n=lim["write_per_hour"]))
 
 
 async def rejects_exceeded(db: AsyncSession, token_id: str, locked_at: datetime | None) -> int | None:

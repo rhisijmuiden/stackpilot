@@ -142,3 +142,15 @@ def smtp_server():
     ctrl.start()
     yield sink
     ctrl.stop()
+
+
+async def kill_switch_off() -> None:
+    """Switch the kill switch off at once, like ``mmn security kill-switch off`` on the server (the API only
+    schedules it after the cooling-off time), and resume automatic recovery, which the kill switch paused."""
+    from mmn.db import sessionmaker
+    from mmn.services import passkeys, remediation
+
+    async with sessionmaker()() as db:
+        await passkeys.switch_off(db)
+        await remediation.set_paused(db, False, by="tests")
+        await db.commit()

@@ -143,7 +143,17 @@ runbook_call: contextvars.ContextVar[str | None] = contextvars.ContextVar("mmn_r
 
 # ------------------------------------------------------------------ settings
 async def gateway_settings(db: AsyncSession) -> dict[str, Any]:
-    return await get_setting(db, "ai_gateway")
+    """The AI gateway settings. ``paused`` and its details come from the kill switch (``security.kill_switch``,
+    the only source of truth since v0.34.0): pausing all AI actions *is* the kill switch, and it stops reads too."""
+    from mmn.services.floor import kill_switch_active
+
+    cfg = await get_setting(db, "ai_gateway")
+    sec = await get_setting(db, "security")
+    on = kill_switch_active(sec)
+    cfg.update(paused=on, pause_reads=on, pause_note=(sec.get("kill_switch_note") or "") if on else "",
+               paused_by=sec.get("kill_switch_by") if on else None, paused_at=sec.get("kill_switch_at") if on else None,
+               resume_at=sec.get("kill_switch_resume_at") if on else None)
+    return cfg
 
 
 # ------------------------------------------------------------------ maintenance windows
@@ -455,7 +465,6 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
     content, so the hard floor does not ask again (policies still apply)."""
     from mmn.services import floor
 
-    cfg = await gateway_settings(db)
     spec = REGISTRY.get(tool)
     if spec is not None and spec.source == "hub":
         # A hub tool works on its MCP server, not on Stackpilot's machines: its arguments say nothing
@@ -480,11 +489,7 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
                                                         AiPolicy.scope_id.in_([e.id for e in envs])))).scalars()
         cpols = {p.scope_id: p for p in rows}
 
-    if risk != "read" or cfg.get("pause_reads"):
-        if cfg.get("paused"):
-            d.action = "paused"
-            d.reasons.append({"code": "paused", "params": {"note": cfg.get("pause_note") or ""}})
-            return d
+    if risk != "read":
         for e in envs:
             if cpols.get(e.id) is not None and cpols[e.id].paused:
                 d.action = "paused"
@@ -700,6 +705,7 @@ async def decide_approval(db: AsyncSession, a: AiApproval, *, approve: bool, by:
                           credential_id: str | None = None) -> AiApproval:
     """Approve or reject. In strict mode an approval needs a verified passkey signature (the API checks it,
     ``execute`` checks it again)."""
+    from mmn.services import floor
     from mmn.services.floor import strict_mode
 
     await expire_old(db)
@@ -707,11 +713,8 @@ async def decide_approval(db: AsyncSession, a: AiApproval, *, approve: bool, by:
     if a.status != "pending":
         raise ApprovalError(f"already {a.status}")
     if approve:
-        if (await get_setting(db, "security")).get("kill_switch"):
+        if await floor.ai_stopped(db):
             raise ApprovalError("kill_switch")
-        cfg = await gateway_settings(db)
-        if cfg.get("paused"):
-            raise ApprovalError("AI actions are paused; resume them first")
         if signature is None and await strict_mode(db):
             raise ApprovalError("a passkey signature of an approver is required")
         a.action_hash, a.signature, a.signed_by_credential = action_hash, signature, credential_id
@@ -757,7 +760,9 @@ def after_approved(a: AiApproval) -> bool:
 async def run_due() -> int:
     """Scheduler: start approved calls whose maintenance window has opened (not while paused)."""
     async with sessionmaker()() as db:
-        if (await gateway_settings(db)).get("paused"):
+        from mmn.services.floor import ai_stopped
+
+        if await ai_stopped(db):
             return 0
         rows = (await db.execute(select(AiApproval.id).where(
             AiApproval.status == "approved", AiApproval.run_after.is_not(None),
@@ -872,8 +877,11 @@ async def execute(approval_id: str) -> None:
         args = approval_args(a)
         if args is None and problem is None:
             problem = "the stored arguments could not be read"
-        if problem is None and (await get_setting(db, "security")).get("kill_switch"):
-            problem = "the kill switch is on"
+        if problem is None:
+            from mmn.services.floor import ai_stopped
+
+            if await ai_stopped(db):
+                problem = "the kill switch is on"
         if problem is None and (a.signature or await _strict(db)) and not await signature_valid(db, a, args):
             # Security phase 1: verified again here, from the stored signature and the public key in the
             # database, so changing the stored arguments (or the row) after signing gets nothing run.

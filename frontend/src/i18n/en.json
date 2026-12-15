@@ -2750,22 +2750,6 @@
       "new": "{{who}} asks for approval: {{tool}}",
       "test": "Test: approval notifications reach this browser."
     },
-    "pause": {
-      "button": "Pause all AI actions",
-      "resume": "Resume AI actions",
-      "title": "Pause all AI actions?",
-      "desc": "Every AI call that changes something is refused right away, for every customer and every token, until you resume. Waiting approvals stay waiting.",
-      "note": "Reason (optional)",
-      "note_hint": "The AI and the banner show this.",
-      "note_ph": "Incident on the customer cluster",
-      "reads": "Also stop reading",
-      "reads_hint": "Then the AI cannot look at anything either (only check approvals).",
-      "confirm": "Pause now",
-      "paused_toast": "AI actions are paused",
-      "resumed_toast": "AI actions run again",
-      "banner": "All AI actions are paused.",
-      "banner_by": "By {{name}}"
-    },
     "cc": {
       "subtitle": "Your AI's gateway to your whole stack: what it does, what waits for you, and how your customers are doing.",
       "pending": "Waiting for you",
@@ -6706,7 +6690,8 @@
       "security_settings": "Change security settings",
       "oauth_registration": "Open registration for a new AI connection",
       "oauth_connect": "Connect an AI app",
-      "token_create": "Create an API token"
+      "token_create": "Create an API token",
+      "ai_clear_lock": "Clear the lock of an AI connection"
     },
     "stepup": {
       "title": "Confirm with your passkey",
@@ -6854,7 +6839,12 @@
       "not_enforced": "Locking is enforced once an approver key exists. Until then, connections are not locked.",
       "none": "No AI connections",
       "none_hint": "Connect Claude, ChatGPT or Copilot and they show up here.",
-      "view_all": "Show all {{count}} connections"
+      "view_all": "Show all {{count}} connections",
+      "clear_lock": "Clear lock",
+      "clear_lock_named": "Clear the lock of {{name}}",
+      "clear_lock_hint": "This connection touched a decoy or reused an old refresh token: a normal unlock does not lift that. Clear it only when you know what happened.",
+      "cleared_toast": "Lock cleared. Unlock the connection to let it work again.",
+      "still_locked": "{{count}} connection(s) stay locked (decoy or reused token): use \"Clear lock\" on them."
     },
     "appr": {
       "summary": "What you approve",

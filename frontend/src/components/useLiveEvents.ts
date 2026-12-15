@@ -109,6 +109,10 @@ export function useLiveEvents() {
           if (msg.event === "gateway.paused" || msg.event === "gateway.policy") {
             for (const k of ["gateway-status", "gateway-overview", "gateway-policies"]) qc.invalidateQueries({ queryKey: [k] });
           }
+          // The kill switch and AI connection locks: one switch (security.kill_switch), shown in several places.
+          if (msg.event === "gateway.paused" || msg.event === "security.changed" || msg.event === "security.kill_switch") {
+            for (const k of ["security-status", "ai-locks", "connections"]) qc.invalidateQueries({ queryKey: [k] });
+          }
           if (msg.event === "node.job") {
             const jid = String(msg.data.job_id ?? "");
             if (msg.data.line === undefined) {

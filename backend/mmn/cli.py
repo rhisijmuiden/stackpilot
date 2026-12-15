@@ -181,10 +181,6 @@ def security(args: argparse.Namespace) -> int:
             elif act == "kill-switch":
                 if args.arg == "on":
                     await kill_switch_on(db, "cli", "turned on on the server")
-                    await set_setting(db, "security", {"kill_switch_resume_at": None})
-                    await set_setting(db, "ai_gateway", {"paused": True, "pause_reads": True,
-                                                         "pause_note": "kill switch (server)", "paused_by": "cli",
-                                                         "paused_at": datetime.now(UTC).isoformat()})
                 elif args.arg == "off":
                     await passkeys.switch_off(db)
                 else:

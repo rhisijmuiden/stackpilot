@@ -13,6 +13,7 @@ from mmn.db import sessionmaker
 from mmn.models import AiApproval
 from mmn.security import encrypt_secret
 from mmn.services import gateway, passkeys
+from mmn.services.settings_store import set_setting
 
 pytestmark = pytest.mark.usefixtures("passkey_env")
 
@@ -124,6 +125,33 @@ async def test_tampered_args_fail(admin_client):
         await db.commit()
     assert (await c.post(f"/api/gateway/approvals/{aid}/approve", json=signed)).status_code == 403
 
+    # The stored signature is verified with the RP id and origin it was made for, and only while they are still
+    # the app's configured address.
+    aid = await _approval(cust, "moved", later=True)
+    assert (await c.post(f"/api/gateway/approvals/{aid}/approve", json=await _sign(c, key, aid))).status_code == 200
+    async with sessionmaker()() as db:
+        await set_setting(db, "general", {"base_url": "https://other.example"})
+        await db.commit()
+    try:
+        await gateway.execute(aid)
+        assert (await _status(aid)).error == "no valid signature"
+    finally:
+        async with sessionmaker()() as db:
+            await set_setting(db, "general", {"base_url": ""})
+            await db.commit()
+    aid = await _approval(cust, "same", later=True)
+    assert (await c.post(f"/api/gateway/approvals/{aid}/approve", json=await _sign(c, key, aid))).status_code == 200
+    async with sessionmaker()() as db:
+        await set_setting(db, "general", {"base_url": "http://testserver/"})  # the address it was signed for
+        await db.commit()
+    try:
+        await gateway.execute(aid)
+        assert (await _status(aid)).status == "executed"
+    finally:
+        async with sessionmaker()() as db:
+            await set_setting(db, "general", {"base_url": ""})
+            await db.commit()
+
 
 async def test_non_approver_refused(admin_client):
     c, key = admin_client, SoftAuthenticator()
@@ -131,7 +159,8 @@ async def test_non_approver_refused(admin_client):
     assert (await enroll(c, key)).status_code == 201
     phone = SoftAuthenticator()
     r = await enroll(c, phone, name="Phone", password=None,
-                     headers=await stepup(c, key, "passkey.add", {"name": "Phone", "password": None}))
+                     headers=await stepup(c, key, "passkey.add", {"name": "Phone", "password": None}, "POST",
+                                         "/api/security/passkeys/register/options"))
     assert r.status_code == 201 and r.json()["is_approver"] is False
     aid = await _approval(cust, "silver")
     r = await c.post(f"/api/security/approvals/{aid}/options")
@@ -166,7 +195,8 @@ async def test_kill_switch_off_with_delay(admin_client):
     # Off needs a step-up by an approver, then only after the cooling-off time.
     r = await c.post("/api/security/kill-switch/off")
     assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
-    r = await c.post("/api/security/kill-switch/off", headers=await stepup(c, key, "killswitch.off", {}))
+    r = await c.post("/api/security/kill-switch/off", headers=await stepup(c, key, "killswitch.off", {}, "POST",
+                                                                                "/api/security/kill-switch/off"))
     assert r.status_code == 200, r.text
     resume_at = datetime.fromisoformat(r.json()["resume_at"])
     assert resume_at > datetime.now(UTC) + timedelta(minutes=9)
@@ -184,7 +214,8 @@ async def test_kill_switch_off_with_delay(admin_client):
 
     # Turning it on again cancels a scheduled off.
     await c.post("/api/security/kill-switch/on", json={"note": "again"})
-    r = await c.post("/api/security/kill-switch/off", headers=await stepup(c, key, "killswitch.off", {}))
+    r = await c.post("/api/security/kill-switch/off", headers=await stepup(c, key, "killswitch.off", {}, "POST",
+                                                                                "/api/security/kill-switch/off"))
     assert r.status_code == 200
     await c.post("/api/security/kill-switch/on", json={"note": "it was not me"})
     ks = (await c.get("/api/security/status")).json()["kill_switch"]

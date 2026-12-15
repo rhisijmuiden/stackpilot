@@ -28,6 +28,7 @@ from mcp.types import ToolAnnotations
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mmn.db import sessionmaker
+from mmn.i18n import Tr
 from mmn.services import tool_meta
 from mmn.services.mcp_guides import AREA_NAMES, GUIDES, INSTRUCTIONS
 from mmn.services.tool_schemas import OUTPUT_ITEMS, OUTPUT_SCHEMAS
@@ -172,7 +173,7 @@ async def _security_gate(p: Principal | None, name: str, risk: str, args: dict[s
             raise ToolDenied(floor.LOCKED_TEXT)
         n = await ai_limits.rejects_exceeded(db, tok.id, tok.locked_at)
         if n is not None:
-            await floor.lock_token(db, tok.id, "rejects", detail=f"{n} of its requests were rejected within an hour.")
+            await floor.lock_token(db, tok.id, "rejects", detail=Tr("security.detail.rejects", n=n))
             await db.commit()
             raise ToolDenied(floor.LOCKED_TEXT)
         try:

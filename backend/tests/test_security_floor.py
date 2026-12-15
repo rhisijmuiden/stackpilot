@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from conftest import kill_switch_off
 from test_customers import _call
 from test_mcp import _init, _rpc
 from test_oauth import open_registration
@@ -77,7 +78,7 @@ async def test_policy_allow_cannot_bypass_the_floor(admin_client, with_floor):
         await c.post("/api/gateway/pause", json={"note": "x"})
         assert (await _decide("run_command", "destructive")).action == "paused"
     finally:
-        await c.post("/api/gateway/resume", json={})
+        await kill_switch_off()
         await c.put("/api/gateway/policies/global", json=TEST_GLOBAL)
     # A signed runbook step skips the floor (policies still apply).
     assert (await _decide("run_command", "destructive", floor_signed=True)).action == "allow"

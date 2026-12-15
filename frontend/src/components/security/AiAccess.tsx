@@ -3,7 +3,7 @@
  * (step-up "ai.unlock", approver), locked again with one click, optionally allowed to read while locked.
  */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Ban, Bot, Lock, LockOpen, Unlock } from "lucide-react";
+import { Ban, Bot, Lock, LockOpen, ShieldOff, Unlock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -17,6 +17,11 @@ import { clockTime, useNow, useSecurityInvalidate, useSecurityStatus, type AiCon
 import { timeAgo } from "@/lib/utils";
 
 type LockState = "locked" | "unlocked" | "blocked";
+
+/** Locks that a normal unlock never lifts: only "Clear lock" (step-up "ai.clear_lock", approver). Same list as
+ * STICKY_LOCKS in backend/mmn/api/security.py. */
+export const STICKY_LOCKS = ["honeytoken", "refresh_reuse"];
+export const isSticky = (c: Pick<AiConnectionLock, "locked_reason">) => !!c.locked_reason && STICKY_LOCKS.includes(c.locked_reason);
 
 export function lockState(c: Pick<AiConnectionLock, "unlocked_until" | "locked_reason">, now = Date.now()): LockState {
   if (c.locked_reason) return "blocked";
@@ -50,8 +55,19 @@ export function useAiLockActions() {
   const onError = (e: unknown) => toast.error(passkeyError(e, t));
   // Step-up "ai.unlock" with payload {token_ids, hours} = this body, through lib/api.ts.
   const unlock = useMutation({
-    mutationFn: (v: { token_ids: string[] | "all"; hours: number }) => post<{ unlocked_until: string }>("api/security/ai-connections/unlock", v),
-    onSuccess: () => { invalidate(); toast.success(t("security.ai.unlocked_toast")); },
+    mutationFn: (v: { token_ids: string[] | "all"; hours: number }) =>
+      post<{ unlocked_until: string; count: number; still_locked?: { token_id: string }[] }>("api/security/ai-connections/unlock", v),
+    onSuccess: (r) => {
+      invalidate();
+      if (r.still_locked?.length) toast.warning(t("security.ai.still_locked", { count: r.still_locked.length }));
+      if (r.count) toast.success(t("security.ai.unlocked_toast"));
+    },
+    onError,
+  });
+  // Step-up "ai.clear_lock" (approver): the only way to lift a honeytoken or refresh-reuse lock.
+  const clearLock = useMutation({
+    mutationFn: (id: string) => post(`api/security/ai-connections/${id}/clear-lock`, {}),
+    onSuccess: () => { invalidate(); toast.success(t("security.ai.cleared_toast")); },
     onError,
   });
   const lock = useMutation({
@@ -64,12 +80,12 @@ export function useAiLockActions() {
     onSuccess: () => invalidate(),
     onError,
   });
-  return { unlock, lock, reads };
+  return { unlock, lock, reads, clearLock };
 }
 
 function LockRow({ c, hours }: { c: AiConnectionLock; hours: number }) {
   const { t, i18n } = useTranslation();
-  const { unlock, lock, reads } = useAiLockActions();
+  const { unlock, lock, reads, clearLock } = useAiLockActions();
   const s = lockState(c);
   const name = c.client || c.name;
   return (
@@ -93,6 +109,11 @@ function LockRow({ c, hours }: { c: AiConnectionLock; hours: number }) {
         {s === "unlocked" ? (
           <Button size="sm" loading={lock.isPending && lock.variables === c.token_id} onClick={() => lock.mutate(c.token_id)} aria-label={t("security.ai.lock_named", { name })}>
             <Lock /> {t("security.ai.lock_now")}
+          </Button>
+        ) : isSticky(c) ? (
+          <Button size="sm" variant="danger" loading={clearLock.isPending && clearLock.variables === c.token_id} onClick={() => clearLock.mutate(c.token_id)}
+            aria-label={t("security.ai.clear_lock_named", { name })} title={t("security.ai.clear_lock_hint")}>
+            <ShieldOff /> {t("security.ai.clear_lock")}
           </Button>
         ) : (
           <Button size="sm" loading={unlock.isPending} onClick={() => unlock.mutate({ token_ids: [c.token_id], hours })} aria-label={t("security.ai.unlock_named", { name, hours })}>

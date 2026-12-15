@@ -27,7 +27,7 @@ def _visible(a: AiApproval) -> bool:
 
 
 def _settings_out(cfg: dict[str, Any]) -> dict[str, Any]:
-    return {k: cfg.get(k) for k in ("paused", "pause_reads", "pause_note", "paused_by", "paused_at",
+    return {k: cfg.get(k) for k in ("paused", "pause_reads", "pause_note", "paused_by", "paused_at", "resume_at",
                                     "approval_wait_seconds", "approval_expiry_hours", "notify_app", "notify_mail",
                                     "notify_mail_to")}
 
@@ -325,7 +325,7 @@ async def window_check(text: str = Query(..., max_length=200), db: AsyncSession 
 async def get_settings_(db: AsyncSession = Depends(get_db), _: User = Depends(require_admin)):
     from mmn.services import ai_notify
 
-    out = _settings_out(await get_setting(db, "ai_gateway"))
+    out = _settings_out(await gateway.gateway_settings(db))
     out["channels"] = list(ai_notify.CHANNELS)
     out["mail_enabled"] = bool((await get_setting(db, "mail")).get("enabled"))
     return out
@@ -342,10 +342,10 @@ class SettingsIn(BaseModel):
 @router.put("/settings", dependencies=[Depends(require_stepup("ai.settings"))])
 async def put_settings(body: SettingsIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
-    cfg = await set_setting(db, "ai_gateway", body.model_dump())
+    await set_setting(db, "ai_gateway", body.model_dump())
     await audit(db, "ai.settings", user=admin, ip=client_ip(request))
     await db.commit()
-    return _settings_out(cfg)
+    return _settings_out(await gateway.gateway_settings(db))
 
 
 @router.post("/settings/test/{channel}")
@@ -369,23 +369,18 @@ async def test_channel(channel: str, request: Request, db: AsyncSession = Depend
 
 class PauseIn(BaseModel):
     note: str = Field("", max_length=500)
-    pause_reads: bool = False
+    pause_reads: bool = True  # ignored since v0.34.0: the kill switch always stops reads too
 
 
 @router.post("/pause")
 async def pause(body: PauseIn, request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    """Stopping needs no passkey. Also turns the hard kill switch on (security phase 1)."""
-    from mmn.services.floor import kill_switch_on
-
-    cfg = await set_setting(db, "ai_gateway", {"paused": True, "pause_reads": body.pause_reads, "pause_note": body.note,
-                                               "paused_by": admin.username,
-                                               "paused_at": datetime.now(UTC).isoformat()})
-    await kill_switch_on(db, admin.username, body.note)
-    await set_setting(db, "security", {"kill_switch_resume_at": None, "kill_switch_resume_by": None})
-    await audit(db, "ai.pause", user=admin, ip=client_ip(request), note=body.note or None, pause_reads=body.pause_reads)
+    """Same as POST /api/security/kill-switch/on: stopping needs no passkey."""
+    await floor.kill_switch_on(db, admin.username, body.note)
+    await audit(db, "ai.pause", user=admin, ip=client_ip(request), note=body.note or None)
     await db.commit()
     events.publish("gateway.paused", {"paused": True})
-    return _settings_out(cfg)
+    events.publish("security.changed", {})
+    return _settings_out(await gateway.gateway_settings(db))
 
 
 @router.post("/resume", status_code=202, dependencies=[Depends(require_stepup("killswitch.off"))])
@@ -394,17 +389,20 @@ async def resume(request: Request, db: AsyncSession = Depends(get_db), admin: Us
     (``security.resume_delay_minutes``). Until then everything stays paused."""
     from mmn.services import passkeys
 
+    if not await floor.ai_stopped(db):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="not_on")
     at = await passkeys.request_resume(db, admin.username)
     await audit(db, "security.kill_switch.resume_requested", user=admin, ip=client_ip(request),
                 resume_at=at.isoformat(), via="gateway.resume")
     await passkeys.alert(db, "killswitch.off_requested", by=admin.username, at=at.strftime("%Y-%m-%d %H:%M UTC"))
     await db.commit()
     events.publish("security.changed", {})
-    return {**_settings_out(await get_setting(db, "ai_gateway")), "resume_at": at}
+    return {**_settings_out(await gateway.gateway_settings(db)), "resume_at": at}
 
 
 @router.get("/status")
 async def gateway_status(db: AsyncSession = Depends(get_db), _: User = Depends(current_user)):
     """Small status for the menu and the banner: paused or not."""
-    cfg = await get_setting(db, "ai_gateway")
-    return {"paused": bool(cfg.get("paused")), "pause_note": cfg.get("pause_note"), "paused_by": cfg.get("paused_by")}
+    cfg = await gateway.gateway_settings(db)
+    return {"paused": bool(cfg.get("paused")), "pause_note": cfg.get("pause_note"), "paused_by": cfg.get("paused_by"),
+            "resume_at": cfg.get("resume_at")}

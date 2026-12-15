@@ -124,7 +124,7 @@ export function SecuritySettingsPage() {
   const set = (p: Partial<SecuritySettings>) => setF({ ...f, ...p });
   const setLimit = (k: keyof SecuritySettings["limits"], v: number) => setF({ ...f, limits: { ...f.limits, [k]: v } });
   const nums = [f.unlock_default_hours, f.unlock_max_hours, f.resume_delay_minutes, ...Object.values(f.limits)];
-  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_default_hours > f.unlock_max_hours
+  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_max_hours > 12 || f.unlock_default_hours > f.unlock_max_hours
     || f.mcp_allowed_networks.some((c) => !validCidr(c)) || f.cimd_allowed_hosts.some((h) => !HOST.test(h));
   const presetActive = MCP_PRESET.every((c) => f.mcp_allowed_networks.includes(c));
 
@@ -185,8 +185,8 @@ export function SecuritySettingsPage() {
             <CardHeader icon={<Clock />} title={t("security.set.timing_title")} description={t("security.set.timing_desc")} />
             <CardBody className="space-y-4">
               <NumberField label={t("security.set.resume_delay")} hint={t("security.set.resume_delay_hint")} value={f.resume_delay_minutes} onChange={(v) => set({ resume_delay_minutes: v })} min={0} max={1440} unit={t("security.set.minutes")} />
-              <NumberField label={t("security.set.unlock_default")} hint={t("security.set.unlock_default_hint")} value={f.unlock_default_hours} onChange={(v) => set({ unlock_default_hours: v })} min={1} max={f.unlock_max_hours || 24} unit={t("security.set.hours")} />
-              <NumberField label={t("security.set.unlock_max")} hint={t("security.set.unlock_max_hint")} value={f.unlock_max_hours} onChange={(v) => set({ unlock_max_hours: v })} min={1} max={168} unit={t("security.set.hours")} />
+              <NumberField label={t("security.set.unlock_default")} hint={t("security.set.unlock_default_hint")} value={f.unlock_default_hours} onChange={(v) => set({ unlock_default_hours: v })} min={1} max={Math.min(f.unlock_max_hours || 12, 12)} unit={t("security.set.hours")} />
+              <NumberField label={t("security.set.unlock_max")} hint={t("security.set.unlock_max_hint")} value={f.unlock_max_hours} onChange={(v) => set({ unlock_max_hours: v })} min={1} max={12} unit={t("security.set.hours")} />
               {f.unlock_default_hours > f.unlock_max_hours && <Alert tone="warning">{t("security.set.unlock_order")}</Alert>}
             </CardBody>
           </Card>

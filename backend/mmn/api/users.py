@@ -9,6 +9,7 @@ from mmn.api.schemas import UserCreate, UserOut, UserUpdate
 from mmn.db import get_db
 from mmn.models import Role, User, UserSession
 from mmn.security import hash_password
+from mmn.services import floor
 from mmn.services.audit import audit
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -17,6 +18,17 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 async def _admin_count(db: AsyncSession) -> int:
     return (await db.execute(select(func.count()).select_from(User).where(
         User.role == Role.admin, User.is_active.is_(True)))).scalar_one()
+
+
+async def _holds_last_approver(db: AsyncSession, user: User) -> bool:
+    """Security phase 1: deleting, deactivating or demoting the only admin with an approver passkey would end
+    strict mode (or leave nobody who can sign): refused, like removing the last approver passkey."""
+    from mmn.models import WebAuthnCredential
+
+    holders = set((await db.execute(select(WebAuthnCredential.user_id).join(User, User.id == WebAuthnCredential.user_id)
+                                    .where(WebAuthnCredential.is_approver.is_(True), User.role == Role.admin,
+                                           User.is_active.is_(True)))).scalars())
+    return user.id in holders and len(holders) == 1
 
 
 @router.get("", response_model=list[UserOut])
@@ -50,6 +62,8 @@ async def update_user(user_id: str, body: UserUpdate, request: Request, db: Asyn
     demoting = (data.get("role") == "viewer" or data.get("is_active") is False) and user.role == Role.admin
     if demoting and await _admin_count(db) <= 1:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="last_admin")
+    if demoting and await _holds_last_approver(db, user):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="last_approver")
     if "password" in data:
         pw = data.pop("password")
         if pw:
@@ -77,7 +91,10 @@ async def delete_user(user_id: str, request: Request, db: AsyncSession = Depends
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="cannot_delete_self")
     if user.role == Role.admin and await _admin_count(db) <= 1:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="last_admin")
+    if await _holds_last_approver(db, user):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="last_approver")
     await db.delete(user)
     await audit(db, "user.delete", user=admin, target=user.username, ip=client_ip(request))
     await db.commit()
+    floor.reset_strict_cache()  # their passkeys went with them
     return Response(status_code=204)

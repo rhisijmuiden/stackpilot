@@ -241,6 +241,7 @@ async def strict_mode(db: AsyncSession) -> bool:
 
 
 def reset_strict_cache() -> None:
+    """Call after passkeys or approvers change (registration, removal, CLI reset, user deleted)."""
     _STRICT_CACHE.update(at=0.0, value=False)
 
 
@@ -261,9 +262,19 @@ def kill_switch_active(sec: dict[str, Any]) -> bool:
     return True
 
 
+async def ai_stopped(db: AsyncSession) -> bool:
+    """The one question every part of the app asks: is the kill switch on? ``security.kill_switch`` (with its
+    ``kill_switch_resume_at``) is the only source of truth; the old "pause all AI actions" of the gateway
+    (``ai_gateway.paused``) is the same switch (see gateway.gateway_settings)."""
+    from mmn.services.settings_store import get_setting
+
+    return kill_switch_active(await get_setting(db, "security"))
+
+
 async def kill_switch_on(db: AsyncSession, by: str, note: str | None) -> dict[str, Any]:
-    """Stop all AI: switch the kill switch on, reject every pending approval, revoke the vault grants and pause
-    automatic recovery. The caller commits. Phase 1 adds more (B)."""
+    """Stop all AI: switch the kill switch on (this also cancels a pending resume), reject every pending approval,
+    revoke the vault grants and pause automatic recovery. Every way to stop (Command center, gateway pause, the
+    mail link, the MCP tool emergency_stop, honeytokens, the CLI) ends here. The caller commits."""
     from mmn.models import AiApproval
     from mmn.services import ai_notify, events, remediation, vault
     from mmn.services.audit import audit
@@ -272,7 +283,8 @@ async def kill_switch_on(db: AsyncSession, by: str, note: str | None) -> dict[st
     now = datetime.now(UTC)
     sec = await get_setting(db, "security")
     sec.update(kill_switch=True, kill_switch_by=(by or "?")[:100], kill_switch_at=now.isoformat(),
-               kill_switch_note=(note or "").strip()[:500], kill_switch_resume_at=None)
+               kill_switch_note=(note or "").strip()[:500], kill_switch_resume_at=None,
+               kill_switch_resume_by=None)
     await set_setting(db, "security", sec)
     rejected = 0
     for a in (await db.execute(select(AiApproval).where(AiApproval.status == "pending"))).scalars():
@@ -289,10 +301,8 @@ async def kill_switch_on(db: AsyncSession, by: str, note: str | None) -> dict[st
     await db.flush()
     events.publish("security.kill_switch", {"on": True, "by": by})
     events.publish("approval.changed", {"count": rejected})
-    await ai_notify.security_alert(db, "Emergency stop: all AI actions are stopped",
-                                   f"The kill switch was switched on by {by}." + (f" Note: {note}" if note else "")
-                                   + f" {rejected} pending approvals were rejected. Resume in Stackpilot with your "
-                                   "passkey once you know what happened.")
+    await ai_notify.security_alert(db, "killswitch.on", by=by or "?", note=f" ({note})" if note else "",
+                                   rejected=rejected)
     return sec
 
 
@@ -301,7 +311,7 @@ LOCKED_TEXT = "This AI connection is locked. Ask the user to unlock it in Stackp
 
 
 async def lock_token(db: AsyncSession, token_id: str, reason: str, *, revoke_family: bool = False,
-                     detail: str | None = None) -> None:
+                     detail: Any = None) -> None:
     """Lock an AI token (rate limit, honeytoken, ...) and alert the admins. The caller commits."""
     from mmn.models import ApiToken
     from mmn.services import ai_notify
@@ -323,12 +333,12 @@ async def lock_token(db: AsyncSession, token_id: str, reason: str, *, revoke_fam
             q = q.where(ApiToken.id == tok.id)
         await db.execute(q)
     await audit(db, "security.token_locked", source="system", target=tok.name, token_id=tok.id, reason=reason,
-                detail=detail, revoked=revoke_family or None)
+                detail=str(detail).strip() if detail else None, revoked=revoke_family or None)
     if first:
-        await ai_notify.security_alert(db, f"AI connection locked: {tok.name}",
-                                       f"Stackpilot locked the AI connection {tok.name} ({reason})."
-                                       + (f" {detail}" if detail else "")
-                                       + " Check the audit log before you unlock it.")
+        from mmn.i18n import Tr
+
+        await ai_notify.security_alert(db, "token_locked", name=tok.name, reason=Tr(f"security.lock_reason.{reason}"),
+                                       detail=detail or "")
 
 
 # ------------------------------------------------------------------ sensitive paths (F0.6)

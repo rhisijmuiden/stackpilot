@@ -8,12 +8,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/misc";
-import { setStepUpHandler } from "@/lib/api";
+import { setStepUpHandler, type StepUpTarget } from "@/lib/api";
 import { passkeyError, stepUpCeremony, StepUpCancelled } from "@/lib/passkeys";
 
 interface Pending {
   action: string;
-  payload: unknown;
+  target: StepUpTarget;
   resolve: (token: string) => void;
   reject: (e: unknown) => void;
 }
@@ -35,7 +35,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   queueRef.current = queue;
 
   useEffect(() => {
-    setStepUpHandler((action, payload) => new Promise<string>((resolve, reject) => setQueue((q) => [...q, { action, payload, resolve, reject }])));
+    setStepUpHandler((action, target) => new Promise<string>((resolve, reject) => setQueue((q) => [...q, { action, target, resolve, reject }])));
     return () => setStepUpHandler(null);
   }, []);
 
@@ -52,7 +52,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     setError(null);
     try {
-      const token = await stepUpCeremony(current.action, current.payload);
+      const token = await stepUpCeremony(current.action, current.target);
       finish((p) => p.resolve(token));
     } catch (e) {
       setError(passkeyError(e, t));
@@ -88,14 +88,14 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
               <div className="min-w-0">
                 <div className="text-[12px] font-semibold uppercase tracking-wider text-muted">{t("security.stepup.action")}</div>
                 <div className="text-base font-bold">{label(current.action)}</div>
-                <div className="mono truncate text-xs text-muted">{current.action}</div>
+                <div className="mono truncate text-xs text-muted" title={`${current.target.method} ${current.target.path}`}>{current.action} · {current.target.method} {current.target.path}</div>
               </div>
             </div>
             <p className="flex gap-2 text-muted"><ShieldCheck className="mt-0.5 size-4 shrink-0 text-online" />{t("security.stepup.bound")}</p>
-            {current.payload !== null && typeof current.payload === "object" && Object.keys(current.payload as object).length > 0 && (
+            {current.target.body !== null && typeof current.target.body === "object" && Object.keys(current.target.body as object).length > 0 && (
               <details className="rounded-md border border-line">
                 <summary className="cursor-pointer px-3 py-2 text-[13px] font-semibold focus-visible:outline-2">{t("security.stepup.details")}</summary>
-                <pre className="mono max-h-60 overflow-auto border-t border-line bg-sunken p-3 text-[12px] leading-5 whitespace-pre-wrap break-all">{JSON.stringify(current.payload, null, 2)}</pre>
+                <pre className="mono max-h-60 overflow-auto border-t border-line bg-sunken p-3 text-[12px] leading-5 whitespace-pre-wrap break-all">{JSON.stringify(current.target.body, null, 2)}</pre>
               </details>
             )}
             {error && <Alert tone="offline" title={t("security.stepup.failed")}>{error}</Alert>}

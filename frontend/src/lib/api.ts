@@ -31,12 +31,19 @@ export function setCurrentCustomer(id: string) {
 }
 export const getCurrentCustomer = () => currentCustomer;
 
-/* Security (v0.34.0): a dangerous request can answer 403 {"detail":{"code":"stepup_required","action":...}}.
- * Then the step-up handler (the passkey dialog, see lib/passkeys.ts) runs once and the request is sent again with
- * the single-use step-up token in X-Stackpilot-Stepup. The step-up payload is exactly the JSON body of the request;
- * the server hashes it canonically itself. A request without a body uses {}. */
+/* Security (v0.34.0): a dangerous request can answer 403 {"detail":{"code":"stepup_required","action","method",
+ * "path","payload"}}. Then the step-up handler (the passkey dialog, see lib/passkeys.ts) runs once and the request
+ * is sent again with the single-use step-up token in X-Stackpilot-Stepup. The token is bound to the action, the
+ * HTTP method, the path (as the server saw it, query included) and exactly the JSON body ({} without a body); the
+ * server hashes that canonically itself and checks it against the real request. */
 export const STEPUP_HEADER = "X-Stackpilot-Stepup";
-export type StepUpHandler = (action: string, payload: unknown) => Promise<string>;
+/** The one request a step-up is for. */
+export interface StepUpTarget {
+  method: string;
+  path: string;
+  body: unknown;
+}
+export type StepUpHandler = (action: string, target: StepUpTarget) => Promise<string>;
 let onStepUp: StepUpHandler | null = null;
 export function setStepUpHandler(fn: StepUpHandler | null) {
   onStepUp = fn;
@@ -96,8 +103,13 @@ export async function api<T = unknown>(path: string, init: Init = {}): Promise<T
     if (res.status === 401 && detail === "not_authenticated" && onUnauthorized) onUnauthorized();
     if (res.status === 403 && code === "passkey_enrollment_required" && onEnrollment) onEnrollment();
     if (res.status === 403 && code === "stepup_required" && onStepUp && !stepup && !noStepUp) {
-      const action = String((detail as { action?: unknown })?.action ?? "");
-      const token = await onStepUp(action, json ?? {});
+      const d = detail as { action?: unknown; method?: unknown; path?: unknown };
+      const target: StepUpTarget = {
+        method: String(d?.method ?? method),
+        path: String(d?.path ?? new URL(apiUrl(path)).pathname),
+        body: json ?? {},
+      };
+      const token = await onStepUp(String(d?.action ?? ""), target);
       return api<T>(path, { ...init, stepup: token });
     }
     throw new ApiError(res.status, detail);

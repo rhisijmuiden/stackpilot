@@ -62,6 +62,17 @@ def upgrade() -> None:
     op.add_column('ai_approvals', sa.Column('signed_by_credential', sa.String(512), nullable=True))
     # Admin sessions now end after 12 hours and need a passkey: everyone signs in again once.
     op.execute("DELETE FROM user_sessions WHERE user_id IN (SELECT id FROM users WHERE role = 'admin')")
+    # "Pause all AI actions" became the kill switch: a pause that is on now carries over to security.kill_switch,
+    # and the old keys leave ai_gateway (the app reports them from the kill switch).
+    op.execute("""
+        INSERT INTO settings (key, value, updated_at)
+        SELECT 'security', jsonb_build_object('kill_switch', true, 'kill_switch_by', g.value->>'paused_by',
+               'kill_switch_at', g.value->>'paused_at', 'kill_switch_note', coalesce(g.value->>'pause_note', '')), now()
+        FROM settings g WHERE g.key = 'ai_gateway' AND (g.value->>'paused')::boolean IS TRUE
+        ON CONFLICT (key) DO UPDATE SET value = settings.value::jsonb || EXCLUDED.value::jsonb, updated_at = now()
+    """)
+    op.execute("UPDATE settings SET value = value::jsonb - 'paused' - 'pause_reads' - 'pause_note' - 'paused_by' "
+               "- 'paused_at' WHERE key = 'ai_gateway'")
 
 
 def downgrade() -> None:

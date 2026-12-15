@@ -21,6 +21,7 @@ from mmn.models import AiApproval, ApiToken, User, UserSession, WebAuthnCredenti
 from mmn.security import verify_password
 from mmn.services import events, gateway, passkeys
 from mmn.services.audit import audit
+from mmn.services.floor import reset_strict_cache
 from mmn.services.settings_store import get_setting, set_setting
 
 router = APIRouter(prefix="/api/security", tags=["security"])
@@ -126,6 +127,7 @@ async def register_verify(body: RegisterVerifyIn, request: Request, db: AsyncSes
     if not first:
         await passkeys.alert(db, "passkey_added", username=user.username, name=cred.name)
     await db.commit()
+    reset_strict_cache()  # an approver passkey switches strict mode on
     events.publish("security.changed", {})
     return passkeys.credential_out(cred)
 
@@ -143,6 +145,7 @@ async def delete_passkey(pid: str, request: Request, db: AsyncSession = Depends(
     await audit(db, "security.passkey.remove", user=user, target=name, ip=client_ip(request))
     await passkeys.alert(db, "passkey_removed", username=user.username, name=name)
     await db.commit()
+    reset_strict_cache()
     events.publish("security.changed", {})
     return Response(status_code=204)
 
@@ -172,6 +175,10 @@ async def recovery_codes(request: Request, db: AsyncSession = Depends(get_db),
 class StepUpOptionsIn(BaseModel):
     action: str = Field(min_length=1, max_length=64)
     payload: Any = None
+    # The request the step-up is for, as the 403 stepup_required answer names it. The token only fits a request
+    # with exactly this method, path and body: the server checks that against the real request.
+    method: str = Field(min_length=1, max_length=10)
+    path: str = Field(min_length=1, max_length=2000)
 
 
 @router.post("/stepup/options")
@@ -180,11 +187,12 @@ async def stepup_options(body: StepUpOptionsIn, request: Request, db: AsyncSessi
     from mmn.services.signing import action_hash
 
     sess = _session(sess)
-    payload = body.payload if body.payload is not None else {}
+    binding = passkeys.stepup_binding(body.method, body.path, body.payload)
     try:
         out = await passkeys.assertion_options(
-            db, request, purpose="stepup", user=user, session_id=sess.id, ahash=action_hash(body.action, payload),
-            approver_only=body.action in passkeys.APPROVER_ACTIONS, payload={"action": body.action})
+            db, request, purpose="stepup", user=user, session_id=sess.id, ahash=action_hash(body.action, binding),
+            approver_only=body.action in passkeys.APPROVER_ACTIONS,
+            payload={"action": body.action, "method": binding["method"], "path": binding["path"]})
     except passkeys.PasskeyError as e:
         raise _err(e) from e
     await db.commit()
@@ -301,10 +309,6 @@ async def switch_on(db: AsyncSession, by: str | None, note: str) -> None:
     from mmn.services.floor import kill_switch_on
 
     await kill_switch_on(db, by, note)
-    await set_setting(db, "security", {"kill_switch_resume_at": None, "kill_switch_resume_by": None})
-    # Until the floor refuses everything itself: the old "pause all AI actions", reads too.
-    await set_setting(db, "ai_gateway", {"paused": True, "pause_reads": True, "pause_note": note or "kill switch",
-                                         "paused_by": by, "paused_at": datetime.now(UTC).isoformat()})
 
 
 @router.post("/kill-switch/on")
@@ -314,6 +318,7 @@ async def kill_on(body: KillSwitchIn, request: Request, db: AsyncSession = Depen
     await audit(db, "security.kill_switch.on", user=admin, ip=client_ip(request), note=body.note or None)
     await db.commit()
     events.publish("gateway.paused", {"paused": True})
+    events.publish("security.changed", {})
     return passkeys.kill_switch_out(await passkeys.security_settings(db))
 
 
@@ -321,8 +326,9 @@ async def kill_on(body: KillSwitchIn, request: Request, db: AsyncSession = Depen
 async def kill_off(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     """Signed by an approver; the kill switch goes off after ``resume_delay_minutes``. Turning it on again in the
     meantime cancels that."""
-    cfg = await passkeys.security_settings(db)
-    if not cfg.get("kill_switch") and not (await get_setting(db, "ai_gateway")).get("paused"):
+    from mmn.services.floor import ai_stopped
+
+    if not await ai_stopped(db):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="not_on")
     at = await passkeys.request_resume(db, admin.username)
     await audit(db, "security.kill_switch.resume_requested", user=admin, ip=client_ip(request),
@@ -373,6 +379,9 @@ async def kill_link(token: str, request: Request, db: AsyncSession = Depends(get
 
 
 # ------------------------------------------------------------------ AI connections: JIT unlocking
+# Lock reasons that a normal unlock never lifts (see clear_lock).
+STICKY_LOCKS = frozenset({"honeytoken", "refresh_reuse"})
+
 def _locked(t: ApiToken, now: datetime) -> bool:
     return bool(t.locked_reason) or t.unlocked_until is None or t.unlocked_until < now
 
@@ -394,7 +403,7 @@ async def ai_connections(db: AsyncSession = Depends(get_db), _: User = Depends(r
 
 class UnlockIn(BaseModel):
     token_ids: list[str] | Literal["all"]
-    hours: int | None = Field(default=None, ge=1, le=24)
+    hours: int | None = Field(default=None, ge=1, le=12)  # never more than unlock_max_hours (1-12); the CLI on the server allows 24
 
 
 @router.post("/ai-connections/unlock", dependencies=[Depends(require_stepup("ai.unlock"))])
@@ -407,14 +416,34 @@ async def unlock_connections(body: UnlockIn, request: Request, db: AsyncSession 
     if body.token_ids != "all":
         q = q.where(ApiToken.id.in_(body.token_ids[:200]))
     toks = list((await db.execute(q)).scalars())
-    for t in toks:
-        # TODO(DevPiet): should an approver be able to clear every lock reason (e.g. "honeytoken") this way?
+    # A lock because the connection touched a decoy or an old refresh token came back means it is compromised:
+    # an unlock (also "all") leaves those alone; only the explicit clear-lock below lifts them.
+    done = [t for t in toks if t.locked_reason not in STICKY_LOCKS]
+    kept = [t for t in toks if t.locked_reason in STICKY_LOCKS]
+    for t in done:
         t.unlocked_until, t.locked_reason, t.locked_at = until, None, None
     await audit(db, "security.ai.unlock", user=admin, ip=client_ip(request), hours=hours,
-                tokens=[t.name for t in toks][:50])
+                tokens=[t.name for t in done][:50], still_locked=[t.name for t in kept][:50] or None)
     await db.commit()
     events.publish("security.changed", {})
-    return {"unlocked_until": until, "count": len(toks)}
+    return {"unlocked_until": until, "count": len(done),
+            "still_locked": [{"token_id": t.id, "name": t.name, "locked_reason": t.locked_reason} for t in kept]}
+
+
+@router.post("/ai-connections/{tid}/clear-lock", dependencies=[Depends(require_stepup("ai.clear_lock"))])
+async def clear_lock(tid: str, request: Request, db: AsyncSession = Depends(get_db),
+                     admin: User = Depends(require_admin)):
+    """Lift any lock of one AI connection, also a honeytoken or refresh-reuse lock, signed by an approver. The
+    connection stays locked in strict mode until it is unlocked as usual; a revoked token stays revoked."""
+    t = await db.get(ApiToken, tid)
+    if t is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="not_found")
+    reason = t.locked_reason
+    t.locked_reason, t.locked_at, t.unlocked_until = None, None, None
+    await audit(db, "security.ai.clear_lock", user=admin, target=t.name, ip=client_ip(request), reason=reason)
+    await db.commit()
+    events.publish("security.changed", {})
+    return _connection_out(t, datetime.now(UTC))
 
 
 @router.post("/ai-connections/{tid}/lock")

@@ -492,7 +492,77 @@ STRINGS["nl"].update({
 })
 
 
+# Security alerts (mail + app), rendered per recipient language by ai_notify.security_alert.
+STRINGS["en"].update({
+    "security.mail.subject": "[{app}] Security: {title}",
+    "security.mail.button": "Open {app}",
+    "security.killswitch.on.title": "Emergency stop: all AI actions are stopped",
+    "security.killswitch.on.body": "The kill switch was switched on by {by}{note}. {rejected} pending approval(s) "
+    "were rejected. Resume in Stackpilot with your passkey once you know what happened.",
+    "security.token_locked.title": "AI connection locked: {name}",
+    "security.token_locked.body": "Stackpilot locked the AI connection {name}: {reason}.{detail} Check the audit log "
+    "before you unlock it.",
+    "security.refresh_reuse.title": "AI connection revoked: {name}",
+    "security.refresh_reuse.body": "An old refresh token of the AI connection {name} was used again (from {ip}). "
+    "That means a copy of it exists somewhere else. Stackpilot revoked the connection; connect the AI app again.",
+    "security.unlock_request.title": "{name} wants access",
+    "security.unlock_request.body": "The AI connection {name} is locked and tried to work. Unlock it in Stackpilot "
+    "with your passkey if this is you.",
+    "security.lock_reason.rate_limit": "too many calls",
+    "security.lock_reason.rejects": "too many of its requests were rejected",
+    "security.lock_reason.honeytoken": "it touched a decoy",
+    "security.lock_reason.manual": "locked by an admin",
+    "security.lock_reason.refresh_reuse": "an old refresh token was used again",
+    "security.detail.rejects": " {n} of its requests were rejected within an hour.",
+    "security.detail.honeytoken": " It touched a decoy ({what}) with {tool}: nobody legitimate does that.",
+    "security.detail.vault": " More than {n} vault uses in an hour.",
+    "security.detail.reads": " {n} calls above the read limit within 10 minutes.",
+    "security.detail.writes": " More than {n} changing calls in an hour.",
+})
+STRINGS["nl"].update({
+    "security.mail.subject": "[{app}] Beveiliging: {title}",
+    "security.mail.button": "Open {app}",
+    "security.killswitch.on.title": "Noodstop: alle AI-acties zijn gestopt",
+    "security.killswitch.on.body": "De noodstop is aangezet door {by}{note}. {rejected} openstaande goedkeuring(en) "
+    "zijn afgewezen. Hervat in Stackpilot met je passkey zodra je weet wat er gebeurd is.",
+    "security.token_locked.title": "AI-verbinding vergrendeld: {name}",
+    "security.token_locked.body": "Stackpilot heeft de AI-verbinding {name} vergrendeld: {reason}.{detail} Bekijk het "
+    "auditlog voordat je hem ontgrendelt.",
+    "security.refresh_reuse.title": "AI-verbinding ingetrokken: {name}",
+    "security.refresh_reuse.body": "Een oude vernieuwingstoken van de AI-verbinding {name} is opnieuw gebruikt (vanaf "
+    "{ip}). Er bestaat dus ergens anders een kopie van. Stackpilot heeft de verbinding ingetrokken; koppel de "
+    "AI-app opnieuw.",
+    "security.unlock_request.title": "{name} vraagt toegang",
+    "security.unlock_request.body": "De AI-verbinding {name} is vergrendeld en probeerde te werken. Ontgrendel hem in "
+    "Stackpilot met je passkey als jij dit bent.",
+    "security.lock_reason.rate_limit": "te veel aanroepen",
+    "security.lock_reason.rejects": "te veel van zijn verzoeken zijn afgewezen",
+    "security.lock_reason.honeytoken": "hij heeft een lokaas aangeraakt",
+    "security.lock_reason.manual": "vergrendeld door een beheerder",
+    "security.lock_reason.refresh_reuse": "een oude vernieuwingstoken is opnieuw gebruikt",
+    "security.detail.rejects": " {n} van zijn verzoeken zijn binnen een uur afgewezen.",
+    "security.detail.honeytoken": " Hij heeft een lokaas ({what}) aangeraakt met {tool}: niemand die te goeder trouw "
+    "is doet dat.",
+    "security.detail.vault": " Meer dan {n} keer de kluis gebruikt in een uur.",
+    "security.detail.reads": " {n} aanroepen boven de leeslimiet binnen 10 minuten.",
+    "security.detail.writes": " Meer dan {n} wijzigende aanroepen in een uur.",
+})
+
+
+class Tr:
+    """A text that is translated later, per recipient (a parameter of a security alert)."""
+
+    def __init__(self, key: str, **kwargs: object) -> None:
+        self.key, self.kwargs = key, kwargs
+
+    def render(self, lang: str) -> str:
+        return t(lang, self.key, **self.kwargs)
+
+    def __str__(self) -> str:
+        return self.render("en")
+
+
 def t(lang: str, key: str, **kwargs: object) -> str:
     table = STRINGS.get(lang) or STRINGS["en"]
     text = table.get(key) or STRINGS["en"].get(key) or key
-    return text.format(**kwargs)
+    return text.format(**{k: v.render(lang) if isinstance(v, Tr) else v for k, v in kwargs.items()})

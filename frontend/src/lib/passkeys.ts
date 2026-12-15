@@ -13,7 +13,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
   type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
-import { errorMessage, getStepUpHandler, post } from "./api";
+import { errorMessage, getStepUpHandler, post, type StepUpTarget } from "./api";
 
 export type { AuthenticationResponseJSON, PublicKeyCredentialRequestOptionsJSON };
 
@@ -56,23 +56,30 @@ export function signAction(options: PublicKeyCredentialRequestOptionsJSON): Prom
   return startAuthentication({ optionsJSON: options });
 }
 
-/** The bare step-up ceremony, without any dialog: options → passkey → single-use token (120 s). */
-export async function stepUpCeremony(action: string, payload: unknown): Promise<string> {
-  const o = await post<SignChallenge>("api/security/stepup/options", { action, payload }, { noStepUp: true });
+/** The bare step-up ceremony, without any dialog: options → passkey → single-use token (120 s) for one request. */
+export async function stepUpCeremony(action: string, target: StepUpTarget): Promise<string> {
+  const o = await post<SignChallenge>(
+    "api/security/stepup/options",
+    { action, payload: target.body, method: target.method, path: target.path },
+    { noStepUp: true },
+  );
   const credential = await signAction(o.options);
   const v = await post<{ stepup_token: string; expires_in: number }>("api/security/stepup/verify", { challenge_id: o.challenge_id, credential }, { noStepUp: true });
   return v.stepup_token;
 }
 
 /**
- * Confirm one dangerous action with a passkey, then run it. `payload` must be exactly the JSON body `fn` sends.
- * Shows the "Confirm with your passkey" dialog when the StepUpProvider is mounted.
+ * Confirm one dangerous request with a passkey, then send it. `target` must be exactly the request `fn` sends:
+ * method, path as the server sees it (e.g. "/api/security/kill-switch/off") and JSON body ({} without a body).
+ * Shows the "Confirm with your passkey" dialog when the StepUpProvider is mounted. Most code needs none of this:
+ * lib/api.ts runs the step-up by itself on 403 stepup_required.
  *
- *   withStepUp("killswitch.off", {}, (token) => post("api/security/kill-switch/off", {}, { stepup: token }))
+ *   withStepUp("killswitch.off", { method: "POST", path: "/api/security/kill-switch/off", body: {} },
+ *     (token) => post("api/security/kill-switch/off", {}, { stepup: token }))
  */
-export async function withStepUp<T>(action: string, payload: unknown, fn: (stepupToken: string) => Promise<T>): Promise<T> {
+export async function withStepUp<T>(action: string, target: StepUpTarget, fn: (stepupToken: string) => Promise<T>): Promise<T> {
   const handler = getStepUpHandler();
-  const token = handler ? await handler(action, payload) : await stepUpCeremony(action, payload);
+  const token = handler ? await handler(action, target) : await stepUpCeremony(action, target);
   return fn(token);
 }
 

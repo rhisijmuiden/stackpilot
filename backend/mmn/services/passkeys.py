@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import Request
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from webauthn import (
     generate_authentication_options,
@@ -53,8 +53,8 @@ STEPUP_TTL = timedelta(seconds=120)
 ALGORITHMS = [COSEAlgorithmIdentifier.ECDSA_SHA_256, COSEAlgorithmIdentifier.EDDSA,
               COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256]
 # Step-up actions that only an approver passkey can confirm.
-APPROVER_ACTIONS = frozenset({"killswitch.off", "ai.unlock", "passkey.add_approver", "security.settings",
-                              "ai.read_while_locked"})
+APPROVER_ACTIONS = frozenset({"killswitch.off", "ai.unlock", "ai.clear_lock", "passkey.add_approver",
+                              "security.settings", "ai.read_while_locked"})
 RECOVERY_CODES = 10
 STEPUP_HEADER = "x-stackpilot-stepup"
 _ANY = object()
@@ -165,6 +165,13 @@ async def _take(db: AsyncSession, cid: str | None, purpose: str, *, user_id: Any
     return row
 
 
+def _strict_changed() -> None:
+    """Passkeys or approvers changed: strict mode is computed again (the API calls it once more after commit)."""
+    from mmn.services.floor import reset_strict_cache
+
+    reset_strict_cache()
+
+
 # ------------------------------------------------------------------ registration
 async def registration_options(db: AsyncSession, request: Request, user: User, *, name: str,
                                session_id: str | None) -> dict[str, Any]:
@@ -217,6 +224,7 @@ async def register(db: AsyncSession, user: User, *, challenge_id: str, credentia
     db.add(c)
     await db.flush()
     await db.refresh(c)
+    _strict_changed()
     return c
 
 
@@ -302,12 +310,17 @@ async def verify_stored_signature(db: AsyncSession, signature: dict[str, Any] | 
         return None
     if approver_only and not effective_approver(cred, await security_settings(db)):
         return None
+    # Verify with the RP id and origin that applied when it was signed, and only while they are still the app's
+    # configured address: a signature made for another address (or with the stored values changed) is invalid.
     rp_id, origin = signature.get("rp_id"), signature.get("origin")
+    if not rp_id or not origin:
+        return None
     configured = (await get_setting(db, "general")).get("base_url")
     if configured:
-        # The configured address wins over what was stored with the signature.
         parts = urlsplit(configured.rstrip("/"))
-        rp_id, origin = parts.hostname, f"{parts.scheme}://{parts.netloc}"
+        if (parts.hostname, f"{parts.scheme}://{parts.netloc}") != (rp_id, origin):
+            log.warning("stored signature refused: signed for %s, the app is now %s", origin, configured)
+            return None
     response = {"id": signature.get("credential_id"), "rawId": signature.get("credential_id"), "type": "public-key",
                 "response": {"authenticatorData": signature.get("authenticator_data"),
                              "clientDataJSON": signature.get("client_data_json"),
@@ -342,8 +355,27 @@ async def issue_stepup(db: AsyncSession, sess: UserSession, cred: WebAuthnCreden
     return token
 
 
+def stepup_binding(method: str, path: str, body: Any) -> dict[str, Any]:
+    """What a step-up signature covers besides the action: the HTTP method, the path (with its parameters, so a
+    token for ``DELETE /x/1`` does not fit ``DELETE /x/2``) and the JSON body ({} without a body)."""
+    return {"method": (method or "").upper(), "path": path or "", "body": body if body is not None else {}}
+
+
+def request_target(request: Request) -> tuple[str, str]:
+    """(method, path) of a request as the step-up binding uses it; the query string is part of the path."""
+    path = request.url.path
+    if request.url.query:
+        path += "?" + request.url.query
+    return request.method.upper(), path
+
+
 async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, action: str, payload: Any) -> None:
-    """Raise StepUpRequired unless the request carries a fresh step-up token for exactly this action and body.
+    """Raise StepUpRequired unless the request carries a fresh step-up token for exactly this action, method,
+    path and body (see stepup_binding).
+
+    A refusal changes nothing: the token it carried (maybe one for another request) is not used up, and nothing
+    is written. Only a matching token is marked used, and that is committed at once: single use, also when the
+    request fails later on.
 
     Bootstrap: a user without any passkey passes, except for approver actions once the app is in strict mode."""
     from mmn.services.floor import strict_mode
@@ -354,7 +386,8 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
         if approver and await strict_mode(db):
             raise StepUpRequired("not_approver", 403, action=action)
         return
-    ahash = action_hash(action, payload)
+    method, path = request_target(request)
+    ahash = action_hash(action, stepup_binding(method, path, payload))
     token = request.headers.get(STEPUP_HEADER, "")
     row = None
     if token:
@@ -364,23 +397,26 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
           and row.expires_at >= datetime.now(UTC) and (row.payload or {}).get("action") == action
           and row.action_hash == ahash and (not approver or (row.payload or {}).get("approver")))
     if not ok:
-        raise StepUpRequired("stepup_required", 403, action=action, payload=payload, approver=approver)
-    row.used = True
-    await db.flush()
-    # Single use, also when the request fails later on.
+        raise StepUpRequired("stepup_required", 403, action=action, payload=payload, method=method, path=path,
+                             approver=approver)
+    # Conditional UPDATE: of two requests racing with one token, only one gets it.
+    done = await db.execute(update(WebAuthnChallenge).where(WebAuthnChallenge.id == row.id,
+                                                             WebAuthnChallenge.used.is_(False)).values(used=True))
+    if done.rowcount != 1:
+        raise StepUpRequired("stepup_required", 403, action=action, payload=payload, method=method, path=path,
+                             approver=approver)
     await db.commit()
 
 
 async def stepup_payload(request: Request) -> Any:
-    """What a step-up is bound to: the JSON body, or the path parameters for a request without a body."""
+    """The body part of a step-up binding: the JSON body ({} without a body). Method and path are bound as well
+    (see stepup_binding), so a bodyless ``DELETE /x/1`` and ``DELETE /x/2`` need different tokens."""
     raw = await request.body()
     if raw.strip():
         try:
             return json.loads(raw)
         except ValueError:
             return {"raw": hashlib.sha256(raw).hexdigest()}
-    # TODO(DevPiet): bound to the body only (contract; a bodyless request hashes as {}), not to path parameters:
-    # within its 120 s a token for DELETE /x/1 also fits DELETE /x/2 of the same session.
     return {}
 
 
@@ -436,6 +472,7 @@ async def reset_user(db: AsyncSession, user_id: str) -> int:
     await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user_id))
     await db.execute(delete(UserSession).where(UserSession.user_id == user_id))
     await db.flush()
+    _strict_changed()
     return n
 
 
@@ -451,30 +488,31 @@ def _iso(v: Any) -> datetime | None:
 
 
 def kill_switch_out(cfg: dict[str, Any]) -> dict[str, Any]:
-    return {"on": bool(cfg.get("kill_switch")), "by": cfg.get("kill_switch_by"), "at": cfg.get("kill_switch_at"),
-            "note": cfg.get("kill_switch_note") or "", "resume_at": cfg.get("kill_switch_resume_at")}
+    """``on``: AI is stopped now. ``resume_at``: an approver signed the resume; AI stays stopped until then."""
+    from mmn.services.floor import kill_switch_active
+
+    on = kill_switch_active(cfg)
+    return {"on": on, "by": cfg.get("kill_switch_by") if on else None, "at": cfg.get("kill_switch_at") if on else None,
+            "note": (cfg.get("kill_switch_note") or "") if on else "",
+            "resume_at": cfg.get("kill_switch_resume_at") if on else None,
+            "resume_by": cfg.get("kill_switch_resume_by") if on else None}
 
 
 async def request_resume(db: AsyncSession, by: str) -> datetime:
-    """Schedule the kill switch to go off after ``resume_delay_minutes`` (signed by an approver)."""
+    """Schedule the kill switch to go off after ``resume_delay_minutes`` (signed by an approver). The caller
+    checks that it is on."""
     cfg = await security_settings(db)
     minutes = max(0, int(cfg.get("resume_delay_minutes") or 0))
     at = datetime.now(UTC) + timedelta(minutes=minutes)
-    extra: dict[str, Any] = {}
-    if not cfg.get("kill_switch"):
-        # Only the old gateway pause was on: it goes off with the same cooling-off time.
-        extra = {"kill_switch": True, "kill_switch_by": by, "kill_switch_at": datetime.now(UTC).isoformat()}
-    await set_setting(db, "security", {**extra, "kill_switch_resume_at": at.isoformat(), "kill_switch_resume_by": by})
+    await set_setting(db, "security", {"kill_switch_resume_at": at.isoformat(), "kill_switch_resume_by": by})
     return at
 
 
 async def switch_off(db: AsyncSession) -> None:
-    """The kill switch goes off now (also the old "pause all AI actions" of the gateway)."""
+    """The kill switch goes off now (scheduler after the cooling-off time, or the CLI on the server)."""
     await set_setting(db, "security", {"kill_switch": False, "kill_switch_by": None, "kill_switch_at": None,
                                        "kill_switch_note": "", "kill_switch_resume_at": None,
                                        "kill_switch_resume_by": None})
-    await set_setting(db, "ai_gateway", {"paused": False, "pause_reads": False, "pause_note": "",
-                                         "paused_by": None, "paused_at": None})
 
 
 async def resume_due(db: AsyncSession, now: datetime | None = None) -> bool:
@@ -524,13 +562,10 @@ def check_killswitch_link(token: str) -> str | None:
 
 
 async def alert(db: AsyncSession, key: str, link: str | None = None, **params: Any) -> None:
-    """A security alert (mail + app) in the app's default language. Never raises."""
-    from mmn.i18n import t
+    """A security alert (mail + app), each admin in their own language. Never raises."""
     from mmn.services.ai_notify import security_alert
 
-    lang = (await get_setting(db, "general")).get("default_language") or "en"
     try:
-        await security_alert(db, t(lang, f"security.{key}.title", **params), t(lang, f"security.{key}.body", **params),
-                             link)
+        await security_alert(db, key, link, **params)
     except Exception:  # noqa: BLE001 - an alert must never break the action itself
         log.exception("security alert %s failed", key)
