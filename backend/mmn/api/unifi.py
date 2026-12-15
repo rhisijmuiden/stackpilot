@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import User
 from mmn.services.audit import audit
@@ -268,7 +268,7 @@ async def restart_device(cid: str, sid: str, did: str, body: ReasonIn, request: 
                                  lambda api: api.device_action(sid, did, "RESTART"), site=sid, reason=body.reason)
 
 
-@router.post("/network/{cid}/sites/{sid}/devices/{did}/ports/{idx}/power-cycle")
+@router.post("/network/{cid}/sites/{sid}/devices/{did}/ports/{idx}/power-cycle", dependencies=[Depends(require_stepup("device.power"))])
 async def power_cycle(cid: str, sid: str, did: str, idx: int, body: ReasonIn, request: Request,
                       db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     return await _network_action(db, request, admin, cid, "port.power_cycle", f"{did} port {idx}",
@@ -391,7 +391,7 @@ async def _door_action(db, request, admin, cid: str, did: str, action: str, fn, 
     return {"ok": True, "result": res}
 
 
-@router.post("/access/{cid}/doors/{did}/unlock")
+@router.post("/access/{cid}/doors/{did}/unlock", dependencies=[Depends(require_stepup("door.action"))])
 async def unlock(cid: str, did: str, body: ReasonIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     return await _door_action(db, request, admin, cid, did, "unlock",
@@ -404,7 +404,7 @@ class LockRuleIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
-@router.put("/access/{cid}/doors/{did}/lock-rule")
+@router.put("/access/{cid}/doors/{did}/lock-rule", dependencies=[Depends(require_stepup("door.action"))])
 async def set_lock_rule(cid: str, did: str, body: LockRuleIn, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     return await _door_action(db, request, admin, cid, did, "lock_rule",

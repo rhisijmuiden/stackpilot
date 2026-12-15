@@ -108,7 +108,12 @@ class ApplyIn(BaseModel):
     confirm: str | None = None  # the node name, needed when dry_run is false
 
 
-@router.post("/api/network/{node_id}/apply")
+def _applies(p: object) -> bool:
+    """A dry run only shows the diff; applying changes the network of a node or cluster."""
+    return not isinstance(p, dict) or p.get("dry_run", True) is not True
+
+
+@router.post("/api/network/{node_id}/apply", dependencies=[Depends(require_stepup("network.apply", when=_applies))])
 async def apply(node_id: str, body: ApplyIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -313,7 +318,7 @@ class DesignApplyIn(BaseModel):
     confirm: str | None = None  # the zone id
 
 
-@router.post("/api/sdn/designs/{design_id}/apply")
+@router.post("/api/sdn/designs/{design_id}/apply", dependencies=[Depends(require_stepup("network.apply", when=_applies))])
 async def apply_design(design_id: str, body: DesignApplyIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     d = await read(sdn.get_design(db, design_id))

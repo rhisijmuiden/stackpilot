@@ -69,6 +69,19 @@ async def test_only_an_approver_signs(admin_client):
     ("POST", "/api/runbooks/none/run", {}, "runbook.run"),
     ("POST", "/api/workstations/none/actions", {"action": "logoff"}, "workstation.action"),
     ("POST", "/api/community/scripts/x/install", {"node_id": "n"}, "script.install"),
+    # SecPiet second pass: the app's versions of the remaining floor tools.
+    ("POST", "/api/nodes/nonode/reboot", {"confirm": "x"}, "node.reboot"),
+    ("POST", "/api/nodes/nonode/updates/apply", {}, "node.updates"),
+    ("POST", "/api/network/nonode/apply", {"dry_run": False, "confirm": "x"}, "network.apply"),
+    ("POST", "/api/sdn/designs/none/apply", {"dry_run": False, "confirm": "z"}, "network.apply"),
+    ("DELETE", "/api/guests/nonode/100/snapshots/s1", None, "snapshot.delete"),
+    ("POST", "/api/unifi/access/none/doors/d1/unlock", {}, "door.action"),
+    ("PUT", "/api/unifi/access/none/doors/d1/lock-rule", {"type": "keep_unlock"}, "door.action"),
+    ("POST", "/api/unifi/network/none/sites/s/devices/d/ports/1/power-cycle", {}, "device.power"),
+    ("POST", "/api/m365/users/none/u1/action", {"action": "reset_password"}, "m365.action"),
+    ("DELETE", "/api/cluster/nonode/storage/local", None, "config.delete"),
+    ("DELETE", "/api/cluster/nonode/backup-jobs/j1", None, "config.delete"),
+    ("DELETE", "/api/protection/pbs/nonode/jobs/sync/j1", None, "config.delete"),
 ])
 @pytest.mark.usefixtures("passkey_env")
 async def test_dangerous_actions_need_an_approver(admin_client, method, path, body, action):
@@ -178,19 +191,15 @@ def test_secret_args_are_viewable():
 
 
 def test_refresh_retry_window():
+    """Same client within 30 s = a retry, from any address (claude.ai uses a pool of outgoing addresses); another
+    client or later = theft."""
     from mmn.api.oauth import _refresh_retry
 
-    req = SimpleNamespace(headers={}, client=SimpleNamespace(host="10.0.0.1"))
     now = datetime.now(UTC)
-    from mmn.api.deps import client_ip
-
-    ip = client_ip(req)
-    used = SimpleNamespace(used_at=now - timedelta(seconds=5), client_id="c1", ip=ip)
-    assert _refresh_retry(used, "c1", req) is True
-    assert _refresh_retry(used, "c2", req) is False  # another client
-    assert _refresh_retry(SimpleNamespace(used_at=now - timedelta(seconds=31), client_id="c1", ip=ip), "c1", req) is False
-    other = SimpleNamespace(headers={}, client=SimpleNamespace(host="10.9.9.9"))
-    assert _refresh_retry(used, "c1", other) is (client_ip(other) == ip)
+    used = SimpleNamespace(used_at=now - timedelta(seconds=5), client_id="c1", ip="160.79.104.10")
+    assert _refresh_retry(used, "c1") is True
+    assert _refresh_retry(used, "c2") is False  # another client
+    assert _refresh_retry(SimpleNamespace(used_at=now - timedelta(seconds=31), client_id="c1", ip=None), "c1") is False
 
 
 async def test_personal_token_expiry_clamp():
@@ -222,4 +231,19 @@ async def test_personal_token_expiry_clamp():
         assert got["oauth"] > now + timedelta(days=300)
         for i in ids.values():
             await db.delete(await db.get(ApiToken, i))
+        await db.commit()
+
+
+async def test_used_refresh_keeps_long_cimd_client_ids():
+    """CIMD client ids are URLs of up to 512 characters: storing the rotated refresh token of such a client must
+    not fail (it did with String(64), which broke every refresh of that connection)."""
+    from mmn.db import sessionmaker
+    from mmn.models import OAuthUsedRefresh
+
+    cid = "https://claude.ai/" + "x" * 480
+    async with sessionmaker()() as db:
+        db.add(OAuthUsedRefresh(hash="r" * 64, family="f", used_at=datetime.now(UTC), client_id=cid, ip="::1"))
+        await db.commit()
+        assert (await db.get(OAuthUsedRefresh, "r" * 64)).client_id == cid
+        await db.delete(await db.get(OAuthUsedRefresh, "r" * 64))
         await db.commit()

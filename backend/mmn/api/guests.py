@@ -143,7 +143,7 @@ async def rollback(node_id: str, vmid: int, name: str, body: ConfirmIn, request:
                       snapshot=name)
 
 
-@router.delete("/api/guests/{node_id}/{vmid}/snapshots/{name}", status_code=202)
+@router.delete("/api/guests/{node_id}/{vmid}/snapshots/{name}", status_code=202, dependencies=[Depends(require_stepup("snapshot.delete"))])
 async def delete_snapshot(node_id: str, vmid: int, name: str, request: Request, db: AsyncSession = Depends(get_db),
                           admin: User = Depends(require_admin)):
     node, g = await _guest(db, node_id, vmid)

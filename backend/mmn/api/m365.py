@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import Environment, M365Tenant, User, VaultItem
 from mmn.services import agent_hub, m365
@@ -322,7 +322,12 @@ class ActionIn(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
 
 
-@router.post("/users/{tid}/{uid}/action")
+def _m365_changes(p: object) -> bool:
+    """Every user action except dismissing a risk changes the account (password, MFA, sessions, sign-in)."""
+    return not isinstance(p, dict) or p.get("action") != "dismiss_risk"
+
+
+@router.post("/users/{tid}/{uid}/action", dependencies=[Depends(require_stepup("m365.action", when=_m365_changes))])
 async def user_action(tid: str, uid: str, body: ActionIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     t = await _tenant(db, tid)

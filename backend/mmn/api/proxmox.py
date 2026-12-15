@@ -353,7 +353,7 @@ async def _job_action(db, request, admin, node_id: str, action: str, fn):
     return nodes.job_out(job)
 
 
-@router.post("/api/nodes/{node_id}/updates/apply", status_code=202)
+@router.post("/api/nodes/{node_id}/updates/apply", status_code=202, dependencies=[Depends(require_stepup("node.updates"))])
 async def apply_updates(node_id: str, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     return await _job_action(db, request, admin, node_id, "node.updates.apply", nodes.apply_updates)
@@ -365,7 +365,7 @@ async def update_agent(node_id: str, request: Request, db: AsyncSession = Depend
     return await _job_action(db, request, admin, node_id, "node.agent.update", nodes.update_agent)
 
 
-@router.post("/api/nodes/{node_id}/reboot")
+@router.post("/api/nodes/{node_id}/reboot", dependencies=[Depends(require_stepup("node.reboot"))])
 async def reboot(node_id: str, body: ConfirmIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     n = await _node(db, node_id)

@@ -59,6 +59,11 @@ APPROVER_ACTIONS = frozenset({
     # Actions in the app that run code, open a shell or overwrite machines and data (security review H4).
     "console.open", "node.exec", "guest.destroy", "guest.rollback", "restore", "transfer.start", "task.run",
     "deployment.run", "runbook.run", "workstation.action", "script.install",
+    # Second pass (SecPiet): the app's own versions of the floor tools reboot_node, install_node_updates,
+    # apply_network_changes / apply_sdn_design, delete_snapshot, unlock_door / set_door_lock_rule, m365_user_action,
+    # power_cycle_switch_port and the destructive cluster / PBS deletes.
+    "node.reboot", "node.updates", "network.apply", "snapshot.delete", "door.action", "m365.action",
+    "device.power", "config.delete",
 })
 # Saves that sign an automatic action: any passkey may save, but the content is only signed (and so only runs
 # unattended) when the step-up came from an approver passkey (see floor.sign_saved).

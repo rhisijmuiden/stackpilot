@@ -156,7 +156,7 @@ async def pbs_save_job(node_id: str, body: pbs.PbsJobIn, request: Request, db: A
                      store=body.store, schedule=body.schedule)
 
 
-@router.delete("/pbs/{node_id}/jobs/{kind}/{job_id}")
+@router.delete("/pbs/{node_id}/jobs/{kind}/{job_id}", dependencies=[Depends(require_stepup("config.delete"))])
 async def pbs_delete_job(node_id: str, kind: Literal["verify", "sync", "prune"], job_id: str, request: Request,
                          db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     n = await _pbs_node(db, node_id)

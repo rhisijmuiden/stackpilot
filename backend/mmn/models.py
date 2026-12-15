@@ -176,14 +176,14 @@ class ApiToken(Base):
 
 class OAuthUsedRefresh(Base):
     """A refresh token that was already rotated. Seeing it again means it was stolen: the family is revoked
-    (except a retry by the same client from the same address within REFRESH_GRACE, see api/oauth.py)."""
+    (except a retry by the same client within REFRESH_GRACE, see api/oauth.py)."""
 
     __tablename__ = "oauth_used_refresh"
 
     hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     family: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(512), nullable=True)  # CIMD ids are URLs (up to 512)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 

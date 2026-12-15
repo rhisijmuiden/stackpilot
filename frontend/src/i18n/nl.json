@@ -6722,7 +6722,15 @@
       "deployment_run": "Een deployment nu uitvoeren",
       "runbook_run": "Een runbook starten",
       "workstation_action": "Een actie op een werkplek uitvoeren",
-      "script_install": "Een communityscript installeren"
+      "script_install": "Een communityscript installeren",
+      "node_reboot": "Een machine herstarten",
+      "node_updates": "Updates installeren op een machine",
+      "network_apply": "Een netwerkwijziging toepassen",
+      "snapshot_delete": "Een snapshot verwijderen",
+      "door_action": "Een deur ontgrendelen of de vergrendelregel wijzigen",
+      "m365_action": "Een Microsoft 365-account wijzigen",
+      "device_power": "Een switchpoort uit- en aanzetten",
+      "config_delete": "Cluster- of back-upconfiguratie verwijderen"
     },
     "stepup": {
       "title": "Bevestig met je passkey",

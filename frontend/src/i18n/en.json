@@ -6722,7 +6722,15 @@
       "deployment_run": "Run a deployment now",
       "runbook_run": "Start a runbook",
       "workstation_action": "Run an action on a workstation",
-      "script_install": "Install a community script"
+      "script_install": "Install a community script",
+      "node_reboot": "Restart a machine",
+      "node_updates": "Install updates on a machine",
+      "network_apply": "Apply a network change",
+      "snapshot_delete": "Delete a snapshot",
+      "door_action": "Unlock a door or change its lock rule",
+      "m365_action": "Change a Microsoft 365 account",
+      "device_power": "Power-cycle a switch port",
+      "config_delete": "Delete cluster or backup configuration"
     },
     "stepup": {
       "title": "Confirm with your passkey",

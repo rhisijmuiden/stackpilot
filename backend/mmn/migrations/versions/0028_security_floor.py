@@ -94,7 +94,7 @@ def upgrade() -> None:
         sa.Column('hash', sa.String(64), primary_key=True),
         sa.Column('family', sa.String(32), nullable=True),
         sa.Column('used_at', sa.DateTime(timezone=True), nullable=False),
-        sa.Column('client_id', sa.String(64), nullable=True),
+        sa.Column('client_id', sa.String(512), nullable=True),
         sa.Column('ip', sa.String(64), nullable=True),
     )
     op.create_index('ix_oauth_used_refresh_family', 'oauth_used_refresh', ['family'])
