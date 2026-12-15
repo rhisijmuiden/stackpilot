@@ -187,8 +187,12 @@ class ItemUpdate(BaseModel):
 
 @router.get("/items")
 async def list_items(customer_id: str | None = None, q: str | None = None, kind: str | None = None,
-                     node_id: str | None = None, db: AsyncSession = Depends(get_db), _: User = Depends(current_user)):
+                     node_id: str | None = None, decoys: bool = False, db: AsyncSession = Depends(get_db),
+                     _: User = Depends(current_user)):
     rows = await vault.search_items(db, customer_id=customer_id, q=q, kind=kind, node_id=node_id)
+    if not decoys:
+        # Security phase 0: the honeytoken item is bait for the AI; people only see it with ?decoys=1.
+        rows = [r for r in rows if not r.honeytoken]
     names = await vault.machine_names(db)
     out = []
     for r in rows:

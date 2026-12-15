@@ -26,6 +26,7 @@ _AREA_TOOLS: dict[str, str] = {
     # core: finding your way, customers, what needs attention, approvals and jobs
     "core": """list_customers get_overview get_customer_overview get_customer_context update_customer optimisation_scan
         get_morning_summary run_nightly_checks list_alerts list_active_work save_work_item get_approval get_guardrails
+        emergency_stop get_security_status
         get_job get_guide get_node_job get_task_run get_transfer list_nodes get_node rename_node suggest_node""",
     "proxmox": """create_pairing_code refresh_node_updates install_node_updates reboot_node set_cpu_governor
         get_customer_notifications update_customer_notifications send_node_test_notification update_node_agent

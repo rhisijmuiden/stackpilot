@@ -127,3 +127,57 @@ async def send_test(db: AsyncSession, channel: str) -> None:
         raise ValueError("unknown channel")
     cfg = await get_setting(db, "ai_gateway")
     await ch.send(db, cfg, Notice(approval=None, url=await approval_url(db, None), test=True))
+
+
+# ------------------------------------------------------------------ security alerts (security phase 0)
+async def security_alert(db: AsyncSession, title: str, body: str, link: str | None = None) -> None:
+    """Tell every admin right away that something security related happened (a locked AI connection, a reused
+    refresh token, a honeytoken, the kill switch): an app notification and a mail to every active admin with
+    an address, whatever the approval channels say. Never raises."""
+    # TODO(DevPiet): the text is English only; add i18n keys (en + nl) for the security mails.
+    try:
+        events.publish("security.alert", {"title": title, "body": body, "link": link})
+    except Exception:  # noqa: BLE001
+        log.exception("security alert event")
+    try:
+        from mmn.services.mailer import MailContent, send_mail
+
+        if not (await get_setting(db, "mail")).get("enabled"):
+            return
+        admins = (await db.execute(select(User).where(User.role == Role.admin, User.is_active.is_(True)))).scalars().all()
+        to = [u.email for u in admins if u.email]
+        if not to:
+            return
+        if link is None:
+            from mmn.services.links import public_base_url
+
+            base = await public_base_url(db)
+            link = f"{base}/ai" if base else None
+        app = (await get_setting(db, "general"))["app_name"]
+        await send_mail(db, to, MailContent(subject=f"[{app}] Security: {title}", title=title, paragraphs=[body],
+                                            muted=[], button_url=link, button_label="Open Stackpilot" if link else None))
+    except Exception:  # noqa: BLE001 - an alert must never break the caller
+        log.exception("security alert mail")
+
+
+_UNLOCK_ASKED: dict[str, float] = {}
+UNLOCK_NOTICE_SECONDS = 15 * 60
+
+
+async def unlock_request(db: AsyncSession, token_id: str, token_name: str) -> bool:
+    """A locked AI connection tried to work: ask the admins to unlock it (at most once per 15 minutes per
+    token). Returns whether a notice went out."""
+    import time
+
+    now = time.monotonic()
+    last = _UNLOCK_ASKED.get(token_id)
+    if last is not None and now - last < UNLOCK_NOTICE_SECONDS:
+        return False
+    _UNLOCK_ASKED[token_id] = now
+    from mmn.services.links import public_base_url
+
+    base = await public_base_url(db)
+    await security_alert(db, f"{token_name} wants access",
+                         f"The AI connection {token_name} is locked and tried to work. Unlock it in Stackpilot "
+                         "with your passkey if this is you.", f"{base}/ai" if base else None)
+    return True
