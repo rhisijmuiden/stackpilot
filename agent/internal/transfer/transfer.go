@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/rhisijmuiden/stackpilot/agent/internal/ops"
 )
 
 type Result struct {
@@ -79,6 +81,9 @@ func Pack(ctx context.Context, w io.Writer, paths []string, line func(string)) (
 			return res, errors.New("source paths must be absolute: " + root)
 		}
 		root = filepath.Clean(root)
+		if err := ops.CheckTree(root); err != nil {
+			return res, fmt.Errorf("%s: %w", root, err)
+		}
 		info, err := os.Lstat(root)
 		if err != nil {
 			return res, err
@@ -95,6 +100,13 @@ func Pack(ctx context.Context, w io.Writer, paths []string, line func(string)) (
 			}
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if ops.SensitivePath(p) {
+				line("skipped " + p + ": " + ops.ErrSensitive.Error())
+				if d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
 			}
 			fi, err := d.Info()
 			if err != nil {
@@ -214,6 +226,9 @@ func Unpack(ctx context.Context, r io.Reader, dest string, overwrite bool, line 
 		return res, errors.New("the target path must be absolute")
 	}
 	dest = filepath.Clean(dest)
+	if err := ops.CheckPath(dest); err != nil {
+		return res, fmt.Errorf("%s: %w", dest, err)
+	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return res, err
 	}
@@ -244,6 +259,9 @@ func Unpack(ctx context.Context, r io.Reader, dest string, overwrite bool, line 
 			return res, fmt.Errorf("refusing unsafe path %q", hdr.Name)
 		}
 		target := filepath.Join(dest, name)
+		if ops.SensitivePath(target) {
+			return res, fmt.Errorf("%s: %w", target, ops.ErrSensitive)
+		}
 		if target != dest && !strings.HasPrefix(target, dest+string(filepath.Separator)) {
 			return res, fmt.Errorf("refusing unsafe path %q", hdr.Name)
 		}
