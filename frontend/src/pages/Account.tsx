@@ -10,10 +10,16 @@ import { errorMessage, patch, post } from "@/lib/api";
 import { applyTheme, localStorageSet, useAuth } from "@/lib/auth";
 import i18n from "@/i18n";
 import { KeyRound, UserRound } from "lucide-react";
+import { useLocation } from "react-router";
+import { PasskeysCard } from "@/components/security/Passkeys";
 
 export function AccountPage() {
   const { t } = useTranslation();
   const { user, refresh } = useAuth();
+  const loc = useLocation();
+  useEffect(() => {
+    if (loc.hash === "#security") document.getElementById("security")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [loc.hash]);
   const [profile, setProfile] = useState({ full_name: "", email: "" });
   const [pw, setPw] = useState({ current_password: "", password: "", repeat: "" });
   useEffect(() => {
@@ -40,7 +46,7 @@ export function AccountPage() {
 
   return (
     <>
-      <PageHeader title={t("account.title")} description={t("account.subtitle")} />
+      <PageHeader title={t("account.title")} description={t("account.subtitle_security")} />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader icon={<UserRound />} title={t("account.profile")} />
@@ -106,6 +112,7 @@ export function AccountPage() {
             </form>
           </CardBody>
         </Card>
+        <PasskeysCard />
       </div>
     </>
   );

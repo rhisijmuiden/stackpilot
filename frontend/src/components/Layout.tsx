@@ -15,6 +15,8 @@ import { locate, useNavCounts, useNavModel, type NavArea, type NavCounts, type N
 import { Kbd } from "./ui/misc";
 import { useLiveEvents } from "./useLiveEvents";
 import { PausedBanner } from "@/pages/Gateway";
+import { KillSwitchBanner } from "@/components/security/KillSwitch";
+import { NoApproverBanner } from "@/components/security/NoApproverBanner";
 import i18n from "@/i18n";
 import { toast } from "sonner";
 
@@ -324,7 +326,9 @@ export function Layout() {
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col">
+          <KillSwitchBanner />
           <PausedBanner />
+          <NoApproverBanner />
           <main className="flex-1 overflow-y-auto">
             <div className="mx-auto w-full max-w-[1680px] px-4 py-3.5 lg:px-5 comfy:max-w-[1280px] comfy:py-6 comfy:lg:px-8 comfy:lg:py-8">
               {here && <Breadcrumbs here={here} path={loc.pathname} />}

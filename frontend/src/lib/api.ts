@@ -31,19 +31,56 @@ export function setCurrentCustomer(id: string) {
 }
 export const getCurrentCustomer = () => currentCustomer;
 
-export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown; allCustomers?: boolean } = {}): Promise<T> {
-  const headers = new Headers(init.headers);
+/* Security (v0.34.0): a dangerous request can answer 403 {"detail":{"code":"stepup_required","action":...}}.
+ * Then the step-up handler (the passkey dialog, see lib/passkeys.ts) runs once and the request is sent again with
+ * the single-use step-up token in X-Stackpilot-Stepup. The step-up payload is exactly the JSON body of the request;
+ * the server hashes it canonically itself. A request without a body uses {}. */
+export const STEPUP_HEADER = "X-Stackpilot-Stepup";
+export type StepUpHandler = (action: string, payload: unknown) => Promise<string>;
+let onStepUp: StepUpHandler | null = null;
+export function setStepUpHandler(fn: StepUpHandler | null) {
+  onStepUp = fn;
+}
+export const getStepUpHandler = () => onStepUp;
+
+/* An admin without a passkey gets 403 passkey_enrollment_required on everything until one is added. */
+let onEnrollment: (() => void) | null = null;
+export function setEnrollmentHandler(fn: (() => void) | null) {
+  onEnrollment = fn;
+}
+
+/** The machine-readable code of an error detail: a plain string or {code}. */
+export function errorCode(detail: unknown): string | null {
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && typeof (detail as { code?: unknown }).code === "string") return (detail as { code: string }).code;
+  return null;
+}
+
+export interface ReqOpts {
+  /** A step-up token from withStepUp(): sent as X-Stackpilot-Stepup. */
+  stepup?: string;
+  headers?: Record<string, string>;
+  /** Do not run the step-up dialog on 403 stepup_required (the caller handles it). */
+  noStepUp?: boolean;
+}
+
+type Init = RequestInit & { json?: unknown; allCustomers?: boolean } & ReqOpts;
+
+export async function api<T = unknown>(path: string, init: Init = {}): Promise<T> {
+  const { stepup, noStepUp, allCustomers, json, ...rest } = init;
+  const headers = new Headers(rest.headers);
   headers.set("Accept", "application/json");
-  if (currentCustomer && !init.allCustomers) headers.set("X-Stackpilot-Customer", currentCustomer);
-  if (init.json !== undefined) headers.set("Content-Type", "application/json");
-  const method = (init.method || "GET").toUpperCase();
+  if (currentCustomer && !allCustomers) headers.set("X-Stackpilot-Customer", currentCustomer);
+  if (json !== undefined) headers.set("Content-Type", "application/json");
+  if (stepup) headers.set(STEPUP_HEADER, stepup);
+  const method = (rest.method || "GET").toUpperCase();
   if (!["GET", "HEAD"].includes(method)) headers.set("X-CSRF-Token", csrfToken());
   const res = await fetch(apiUrl(path), {
-    ...init,
+    ...rest,
     method,
     headers,
     credentials: "same-origin",
-    body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
+    body: json !== undefined ? JSON.stringify(json) : rest.body,
   });
   if (res.status === 204) return undefined as T;
   const text = await res.text();
@@ -55,19 +92,26 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   }
   if (!res.ok) {
     const detail = (data as { detail?: unknown })?.detail ?? data;
+    const code = errorCode(detail);
     if (res.status === 401 && detail === "not_authenticated" && onUnauthorized) onUnauthorized();
+    if (res.status === 403 && code === "passkey_enrollment_required" && onEnrollment) onEnrollment();
+    if (res.status === 403 && code === "stepup_required" && onStepUp && !stepup && !noStepUp) {
+      const action = String((detail as { action?: unknown })?.action ?? "");
+      const token = await onStepUp(action, json ?? {});
+      return api<T>(path, { ...init, stepup: token });
+    }
     throw new ApiError(res.status, detail);
   }
   return data as T;
 }
 
-export const get = <T,>(p: string) => api<T>(p);
+export const get = <T,>(p: string, o?: ReqOpts) => api<T>(p, { ...o });
 /** GET that ignores the customer switcher (e.g. the list of all customers). */
 export const getAll = <T,>(p: string) => api<T>(p, { allCustomers: true });
-export const post = <T,>(p: string, json?: unknown) => api<T>(p, { method: "POST", json: json ?? {} });
-export const put = <T,>(p: string, json?: unknown) => api<T>(p, { method: "PUT", json: json ?? {} });
-export const patch = <T,>(p: string, json?: unknown) => api<T>(p, { method: "PATCH", json: json ?? {} });
-export const del = <T,>(p: string) => api<T>(p, { method: "DELETE" });
+export const post = <T,>(p: string, json?: unknown, o?: ReqOpts) => api<T>(p, { ...o, method: "POST", json: json ?? {} });
+export const put = <T,>(p: string, json?: unknown, o?: ReqOpts) => api<T>(p, { ...o, method: "PUT", json: json ?? {} });
+export const patch = <T,>(p: string, json?: unknown, o?: ReqOpts) => api<T>(p, { ...o, method: "PATCH", json: json ?? {} });
+export const del = <T,>(p: string, o?: ReqOpts) => api<T>(p, { ...o, method: "DELETE" });
 
 export function errorMessage(e: unknown, t: (k: string, o?: Record<string, unknown>) => string): string {
   if (e instanceof ApiError) {
@@ -77,11 +121,18 @@ export function errorMessage(e: unknown, t: (k: string, o?: Record<string, unkno
       const translated = t(key);
       return translated === key ? d : translated;
     }
+    if (d && typeof d === "object" && typeof (d as { code?: unknown }).code === "string") {
+      const code = (d as { code: string }).code;
+      const key = `errors.${code}`;
+      const translated = t(key);
+      return translated === key ? code : translated;
+    }
     if (d && typeof d === "object" && "errors" in d) {
       const errs = (d as { errors: { field: string; msg: string }[] }).errors;
       return errs.map((x) => `${x.field}: ${x.msg}`).join("\n");
     }
     return `HTTP ${e.status}`;
   }
+  if (e && typeof e === "object" && "name" in e && (e as Error).name === "StepUpCancelled") return t("security.stepup.cancelled");
   return e instanceof Error ? e.message : String(e);
 }

@@ -15,6 +15,7 @@ import { type ToolProfile, ToolProfileBadge, ToolProfilePicker, profileBody } fr
 import { del, errorMessage, get, post, put } from "@/lib/api";
 import type { ApiToken, AuditEntry, ClientInfo, Connection } from "@/lib/types";
 import { appUrl, formatDate, timeAgo } from "@/lib/utils";
+import { AiAccessCard } from "@/components/security/AiAccess";
 
 export function clientLabel(c?: ClientInfo, fallback?: string): string {
   if (c?.name) return c.version ? `${c.name} ${c.version}` : c.name;
@@ -71,6 +72,7 @@ export function ConnectionsPage() {
           <CopyButton value={url} />
         </CardBody>
       </Card>
+      <div className="mb-6"><AiAccessCard /></div>
       <Card>
         <CardHeader icon={<Bot />} title={t("ai.connected_apps")} description={t("ai.connected_apps_hint")} />
         {conns.isLoading ? <CardBody><Spinner /></CardBody> : !conns.data?.length ? (
@@ -120,7 +122,7 @@ export function NewTokenDialog({ open, onOpenChange, customerIds, defaultName }:
   const { t } = useTranslation();
   const qc = useQueryClient();
   const scopes = useQuery({ queryKey: ["scopes"], queryFn: () => get<{ scope: string; description: string }[]>("api/tokens/scopes") });
-  const initial = () => ({ name: defaultName ?? "", scopes: ["read"], expires_days: "90", customer_ids: customerIds ?? null, tool_profile: null as ToolProfile | null });
+  const initial = () => ({ name: defaultName ?? "", scopes: ["read"], expires_days: "30", customer_ids: customerIds ?? null, tool_profile: null as ToolProfile | null });
   const [form, setForm] = useState<{ name: string; scopes: string[]; expires_days: string; customer_ids: string[] | null; tool_profile: ToolProfile | null }>(initial);
   const [created, setCreated] = useState<string | null>(null);
   useEffect(() => {
@@ -176,10 +178,10 @@ export function NewTokenDialog({ open, onOpenChange, customerIds, defaultName }:
           </div>
           <Field label={t("ai.expires")}>
             <Select value={form.expires_days} onChange={(e) => setForm({ ...form, expires_days: e.target.value })}>
+              {/* Security v0.34.0: personal tokens live at most 30 days. */}
+              <option value="7">7 {t("ai.days")}</option>
+              <option value="14">14 {t("ai.days")}</option>
               <option value="30">30 {t("ai.days")}</option>
-              <option value="90">90 {t("ai.days")}</option>
-              <option value="365">365 {t("ai.days")}</option>
-              <option value="never">{t("ai.never")}</option>
             </Select>
           </Field>
         </div>

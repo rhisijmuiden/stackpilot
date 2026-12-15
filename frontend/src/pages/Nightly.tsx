@@ -20,6 +20,7 @@ import { errorMessage, get, post, put } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, formatDate, timeAgo } from "@/lib/utils";
 import { ApprovalDialog } from "@/pages/Gateway";
+import { useSecurityStatus } from "@/lib/security";
 
 /* ------------------------------------------------------------------ types */
 type Severity = "high" | "medium" | "low" | "info";
@@ -218,6 +219,8 @@ function Summary({ run, admin, next, isOld, onLatest }: { run: Run; admin: boole
   const findings = run.findings ?? [];
   const pending = findings.filter((f) => f.proposal?.status === "pending");
   const pendingIds = new Set(pending.map((f) => f.proposal!.approval_id));
+  // Strict mode: every approval is signed with a passkey on its own, so no "approve all".
+  const strict = useSecurityStatus().data?.strict === true;
   const approveAll = useMutation({
     mutationFn: (customer_id?: string) => post<{ approved: number; started: number; scheduled: number }>(`api/nightly/runs/${run.id}/approve`, { customer_id: customer_id ?? null }),
     onSuccess: (d) => { invalidate(); toast.success(t("nightly.approved_all", { count: d.approved, scheduled: d.scheduled })); },
@@ -250,7 +253,8 @@ function Summary({ run, admin, next, isOld, onLatest }: { run: Run; admin: boole
             <div className="font-bold">{t("nightly.ready_title", { count: pendingIds.size })}</div>
             <div className="text-sm text-muted">{t("nightly.ready_hint")}</div>
           </div>
-          <Button variant="primary" loading={approveAll.isPending && approveAll.variables === undefined} onClick={() => approveAll.mutate(undefined)}><CheckCheck /> {t("nightly.approve_all", { count: pendingIds.size })}</Button>
+          {strict ? <p className="max-w-sm text-sm text-muted">{t("security.appr.one_by_one")}</p>
+            : <Button variant="primary" loading={approveAll.isPending && approveAll.variables === undefined} onClick={() => approveAll.mutate(undefined)}><CheckCheck /> {t("nightly.approve_all", { count: pendingIds.size })}</Button>}
         </div>
       )}
 
@@ -271,7 +275,7 @@ function Summary({ run, admin, next, isOld, onLatest }: { run: Run; admin: boole
       {customers.filter((c) => c.total || c.errors?.length).map((c) => (
         <CustomerCard key={c.id} c={c} rows={byCustomer.get(c.id) ?? []} admin={admin && !isOld} onDetail={setDetail}
           onApproveAll={() => approveAll.mutate(c.id)} approving={approveAll.isPending && approveAll.variables === c.id}
-          pending={new Set(pending.filter((f) => f.customer_id === c.id).map((f) => f.proposal!.approval_id)).size} />
+          pending={strict ? 0 : new Set(pending.filter((f) => f.customer_id === c.id).map((f) => f.proposal!.approval_id)).size} />
       ))}
 
       {!!run.remediation?.total && (
@@ -379,6 +383,7 @@ function CustomerCard({ c, rows, admin, pending, onDetail, onApproveAll, approvi
 function ProposalCell({ p, admin, onDetail }: { p: Proposal; admin: boolean; onDetail: (id: string) => void }) {
   const { t, i18n } = useTranslation();
   const invalidate = useInvalidate();
+  const strict = useSecurityStatus().data?.strict === true;
   const decide = useMutation({
     mutationFn: (approve: boolean) => post<{ run_after?: string | null }>(`api/gateway/approvals/${p.approval_id}/${approve ? "approve" : "reject"}`, { note: null }),
     onSuccess: (res, approve) => {
@@ -402,7 +407,7 @@ function ProposalCell({ p, admin, onDetail }: { p: Proposal; admin: boolean; onD
       <div className="flex items-center gap-1.5">
         {admin && p.status === "pending" && (
           <>
-            <Button size="sm" variant="dark" loading={decide.isPending && decide.variables === true} onClick={() => decide.mutate(true)}>{!(decide.isPending && decide.variables) && <CheckCircle2 />} {t("nightly.approve")}</Button>
+            <Button size="sm" variant="dark" loading={decide.isPending && decide.variables === true} onClick={() => (strict ? onDetail(p.approval_id) : decide.mutate(true))}>{!(decide.isPending && decide.variables) && <CheckCircle2 />} {t("nightly.approve")}</Button>
             <Button size="sm" variant="ghost" aria-label={t("gw.appr.reject")} title={t("gw.appr.reject")} loading={decide.isPending && decide.variables === false} onClick={() => decide.mutate(false)}><XCircle /></Button>
           </>
         )}

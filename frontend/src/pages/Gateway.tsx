@@ -10,7 +10,9 @@ import {
   Gauge,
   Hand,
   History,
+  Fingerprint,
   KeyRound,
+  Lock,
   Mail,
   OctagonPause,
   Play,
@@ -38,6 +40,12 @@ import { useAuth } from "@/lib/auth";
 import type { CustomerSummary, SystemInfo } from "@/lib/types";
 import { appUrl, cn, formatDate, timeAgo } from "@/lib/utils";
 import { HubCommandCenterCard } from "@/pages/Hub";
+import { AiAccessCard } from "@/components/security/AiAccess";
+import { StopAllAiButton } from "@/components/security/KillSwitch";
+import { AiReasonBox, ArgsView, ServerSummary, useApprovalOptions } from "@/components/security/SignedApproval";
+import { Tooltip } from "@/components/ui/tooltip";
+import { passkeyError, signAction } from "@/lib/passkeys";
+import { useSecurityStatus } from "@/lib/security";
 
 /* ------------------------------------------------------------------ types */
 export type Risk = "read" | "operate" | "change" | "destructive";
@@ -241,7 +249,9 @@ export function PausedBanner() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const st = useQuery({ queryKey: ["gateway-status"], queryFn: () => get<GatewayStatus>("api/gateway/status"), refetchInterval: 60_000 });
-  if (!st.data?.paused) return null;
+  const sec = useSecurityStatus();
+  // The kill switch (v0.34.0) has its own banner; this one only covers an older pause.
+  if (!st.data?.paused || sec.data?.kill_switch?.on) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-offline/30 bg-offline-soft px-4 py-2.5 text-sm lg:px-8">
       <OctagonPause className="size-4 text-offline" />
@@ -270,49 +280,75 @@ export function ApprovalDialog({ id, onClose }: { id: string | null; onClose: ()
       return ["approved", "running"].includes(d?.status ?? "") ? 1500 : false;
     },
   });
+  const sec = useSecurityStatus();
+  const strict = sec.data?.strict === true;
+  const a = q.data;
+  const opts = useApprovalOptions(id, strict && a?.status === "pending");
   const decide = useMutation({
-    mutationFn: (approve: boolean) => post<ApprovalRow>(`api/gateway/approvals/${id}/${approve ? "approve" : "reject"}`, { note: note || null }),
+    mutationFn: async (approve: boolean) => {
+      if (!approve) return post<ApprovalRow>(`api/gateway/approvals/${id}/reject`, { note: note || null });
+      if (!strict) return post<ApprovalRow>(`api/gateway/approvals/${id}/approve`, { note: note || null });
+      // Strict mode: sign exactly this approval (challenge = its hash) with an approver passkey.
+      const o = opts.data ?? (await opts.refetch()).data;
+      if (!o) throw opts.error ?? new Error("no challenge");
+      const credential = await signAction(o.options);
+      return post<ApprovalRow>(`api/gateway/approvals/${id}/approve`, { note: note || null, challenge_id: o.challenge_id, credential });
+    },
     onSuccess: (res, approve) => {
       invalidate();
       if (!approve) toast.success(t("gw.appr.rejected_toast"));
       else if (isScheduled(res)) toast.success(t("gw.appr.scheduled_toast", { when: formatDate(res.run_after!, i18n.language) }));
       else toast.success(t("gw.appr.approved_toast"));
     },
+    // A challenge is single use: fetch a fresh one after a failed attempt.
+    onError: (_e, approve) => { if (approve && strict) opts.refetch(); },
   });
-  const a = q.data;
+  const pending = a?.status === "pending";
+  const signing = decide.isPending && decide.variables === true;
   return (
-    <Dialog open={!!id} onOpenChange={(v) => !v && onClose()} wide
+    <Dialog open={!!id} onOpenChange={(v) => !v && !signing && onClose()} wide
       title={a ? <span className="flex flex-wrap items-center gap-2"><span className="mono">{a.tool}</span><RiskBadge risk={a.risk} /><StatusBadge status={a.status} /></span> : t("gw.appr.title")}
       description={a?.description ?? undefined}
-      footer={a?.status === "pending" ? (
+      footer={pending ? (
         <>
-          <Button loading={decide.isPending && decide.variables === false} onClick={() => decide.mutate(false)}><XCircle /> {t("gw.appr.reject")}</Button>
-          <Button variant="primary" loading={decide.isPending && decide.variables === true} onClick={() => decide.mutate(true)}><CheckCircle2 /> {t("gw.appr.approve")}</Button>
+          <Button disabled={signing} loading={decide.isPending && decide.variables === false} onClick={() => decide.mutate(false)}><XCircle /> {t("gw.appr.reject")}</Button>
+          {strict ? (
+            <Button variant="primary" loading={signing} disabled={opts.isLoading || opts.isError && !opts.data} onClick={() => decide.mutate(true)}>
+              {!signing && <Fingerprint />} {t("security.appr.approve_passkey")}
+            </Button>
+          ) : (
+            <Button variant="primary" loading={signing} disabled={sec.isLoading} onClick={() => decide.mutate(true)}><CheckCircle2 /> {t("gw.appr.approve")}</Button>
+          )}
         </>
       ) : <Button onClick={onClose}>{t("common.close")}</Button>}>
       {!a ? <Spinner /> : (
         <div className="space-y-4 text-sm">
-          {decide.isError && <Alert tone="offline">{errorMessage(decide.error, t)}</Alert>}
+          {decide.isError && <Alert tone="offline">{passkeyError(decide.error, t)}</Alert>}
+          {pending && strict && (opts.isLoading ? (
+            <div className="flex items-center gap-2 text-muted"><Spinner className="size-4" /> {t("security.appr.loading")}</div>
+          ) : opts.isError ? (
+            <Alert tone="offline" title={t("security.appr.options_failed")}>{passkeyError(opts.error, t)}</Alert>
+          ) : <ServerSummary summary={opts.data?.summary} />)}
+          {pending && sec.data && !strict && (
+            <Alert tone="warning" title={t("security.appr.unsigned_title")}>
+              {t("security.appr.unsigned")} <Link to="/account#security" className="font-semibold text-accent-text underline-offset-2 hover:underline" onClick={onClose}>{t("security.banner.button")}</Link>
+            </Alert>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <Info label={t("gw.appr.requested_by")}>{who(a)}{a.token_name && a.client?.name && a.token_name !== a.client.name ? <span className="text-muted"> · {a.token_name}</span> : null}{a.username ? <span className="text-muted"> · {a.username}</span> : null}</Info>
             <Info label={t("gw.appr.customer")}>{a.customer_names.length ? a.customer_names.join(", ") : <span className="text-muted">{t("gw.appr.no_customer")}</span>}</Info>
             <Info label={t("gw.appr.target")}>{a.target ?? "–"}</Info>
             <Info label={t("gw.appr.asked")}>{formatDate(a.created_at, i18n.language)} · {a.status === "pending" ? t("gw.appr.expires", { when: timeAgo(a.expires_at, i18n.language) }) : ""}</Info>
           </div>
-          {a.ai_reason && (
-            <div className="rounded-md border border-line bg-sunken/60 px-4 py-3">
-              <div className="text-[12px] font-bold uppercase tracking-wider text-muted">{t("gw.appr.ai_reason")}</div>
-              <div className="mt-1">{a.ai_reason}</div>
-            </div>
-          )}
+          <div>
+            <div className="mb-1.5 text-[13px] font-semibold">{t("gw.appr.args")}</div>
+            <ArgsView args={(opts.data?.summary && typeof opts.data.summary === "object" && opts.data.summary.args) || a.args || {}} />
+          </div>
           <div>
             <div className="mb-1 text-[13px] font-semibold">{t("gw.appr.why")}</div>
             <ul className="list-inside list-disc space-y-0.5 text-muted">{a.reasons.map((r, i) => <li key={i}><ReasonLine r={r} /></li>)}</ul>
           </div>
-          <div>
-            <div className="mb-1 text-[13px] font-semibold">{t("gw.appr.args")}</div>
-            <JsonBlock value={a.args ?? {}} />
-          </div>
+          {a.ai_reason && <AiReasonBox reason={a.ai_reason} />}
           {a.status === "pending" && a.run_after && (
             <Alert tone="info" title={t("gw.appr.waits_window_title")}>{t("gw.appr.waits_window", { when: formatDate(a.run_after, i18n.language) })}</Alert>
           )}
@@ -388,7 +424,7 @@ export function CommandCenterPage() {
       <PageHeader
         title={`${greeting}, ${user?.full_name?.split(" ")[0] || user?.username}`}
         description={t("gw.cc.subtitle")}
-        actions={admin && d ? <PauseControl paused={d.paused} /> : undefined}
+        actions={admin ? <StopAllAiButton /> : undefined}
       />
       {!d ? <Spinner /> : (
         <>
@@ -454,6 +490,7 @@ export function CommandCenterPage() {
             </div>
 
             <div className="min-w-0 space-y-6">
+              {admin && <AiAccessCard limit={6} />}
               {admin && <HubCommandCenterCard />}
               <Card className="bg-nacht text-white">
                 <CardBody className="py-5">
@@ -593,10 +630,25 @@ interface PoliciesData {
   customers: { customer_id: string; name: string; kind: string; maintenance_window: string | null; window_understood: boolean | null; in_window: boolean | null; policy: Policy }[];
   tokens: { token_id: string; name: string; kind: string; username: string; client: string | null; last_used_at: string | null; expired: boolean; policy: Policy }[];
   tools: ToolInfo[];
+  /** Protected tools (v0.34.0): always at least a signed approval; a policy can only make them "block". */
+  floor?: string[];
 }
 
-function PolicyEditor({ scope, value, onChange, tools }: { scope: Policy["scope"]; value: Policy; onChange: (p: Policy) => void; tools: ToolInfo[] }) {
+/** Lock icon with the "protected action" tooltip, for tools in the floor. */
+function FloorLock({ tool }: { tool: string }) {
   const { t } = useTranslation();
+  return (
+    <Tooltip content={t("security.floor.tooltip")}>
+      <button type="button" className="inline-grid size-6 cursor-help place-items-center rounded text-warning hover:bg-sunken" aria-label={t("security.floor.aria", { tool })}>
+        <Lock className="size-3.5" aria-hidden />
+      </button>
+    </Tooltip>
+  );
+}
+
+function PolicyEditor({ scope, value, onChange, tools, floor = [] }: { scope: Policy["scope"]; value: Policy; onChange: (p: Policy) => void; tools: ToolInfo[]; floor?: string[] }) {
+  const { t } = useTranslation();
+  const isFloor = (name: string) => floor.includes(name);
   const [addTool, setAddTool] = useState("");
   const options = (scope === "global" ? ["allow", "approve", "block"] : ["inherit", "allow", "approve", "block"]).map((v) => ({ value: v, label: t(`gw.action.${v}`) }));
   const toolMap = useMemo(() => Object.fromEntries(tools.map((x) => [x.name, x])), [tools]);
@@ -639,9 +691,10 @@ function PolicyEditor({ scope, value, onChange, tools }: { scope: Policy["scope"
         <div className="space-y-2">
           {Object.entries(value.tools).map(([name, v]) => (
             <div key={name} className="flex flex-wrap items-center gap-2">
-              <span className="mono min-w-44 text-[13px]">{name}</span>
+              <span className="mono flex min-w-44 items-center gap-1 text-[13px]">{name}{isFloor(name) && <FloorLock tool={name} />}</span>
               <RiskBadge risk={toolMap[name]?.risk} />
-              <Segmented value={v} onChange={(nv) => setTool(name, nv)} options={options.filter((o) => o.value !== "inherit")} />
+              <Segmented value={isFloor(name) && v === "allow" ? "approve" : v} onChange={(nv) => setTool(name, nv)}
+                options={options.filter((o) => o.value !== "inherit" && !(isFloor(name) && o.value === "allow"))} />
               <Button size="icon" variant="ghost" aria-label={t("common.delete")} onClick={() => setTool(name, null)}><Trash2 /></Button>
             </div>
           ))}
@@ -650,13 +703,14 @@ function PolicyEditor({ scope, value, onChange, tools }: { scope: Policy["scope"
               <option value="">{t("gw.pol.pick_tool")}</option>
               {RISKS.map((r) => (
                 <optgroup key={r} label={t(`gw.risk.${r}`)}>
-                  {tools.filter((x) => x.risk === r && !(x.name in value.tools)).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+                  {tools.filter((x) => x.risk === r && !(x.name in value.tools)).map((x) => <option key={x.name} value={x.name}>{isFloor(x.name) ? `${x.name} · ${t("security.floor.short")}` : x.name}</option>)}
                 </optgroup>
               ))}
             </Select>
             <Button size="sm" disabled={!addTool} onClick={() => { setTool(addTool, "approve"); setAddTool(""); }}><Plus /> {t("gw.pol.add_rule")}</Button>
           </div>
           {addTool && toolMap[addTool] && <p className="text-xs text-muted">{toolMap[addTool].description}</p>}
+          {addTool && isFloor(addTool) && <p className="flex items-center gap-1.5 text-xs text-warning"><Lock className="size-3.5" aria-hidden /> {t("security.floor.tooltip")}</p>}
         </div>
       </div>
       {scope !== "global" && (
@@ -714,7 +768,7 @@ export function PoliciesPage() {
               action={<Button variant="primary" size="sm" loading={saveGlobal.isPending} onClick={() => saveGlobal.mutate()}>{t("common.save")}</Button>} />
             <CardBody>
               {saveGlobal.isError && <Alert tone="offline" className="mb-3">{errorMessage(saveGlobal.error, t)}</Alert>}
-              <PolicyEditor scope="global" value={global} onChange={setGlobal} tools={d.tools} />
+              <PolicyEditor scope="global" value={global} onChange={setGlobal} tools={d.tools} floor={d.floor} />
             </CardBody>
           </Card>
 
@@ -769,6 +823,7 @@ export function PoliciesPage() {
           </Card>
         </div>
         <div className="min-w-0 space-y-6 xl:col-span-2">
+          {!!d.floor?.length && <FloorCard floor={d.floor} />}
           <GatewaySettingsCard />
           <Card>
             <CardHeader icon={<ShieldQuestion />} title={t("gw.pol.how_title")} />
@@ -786,9 +841,25 @@ export function PoliciesPage() {
         description={edit?.scope === "token" ? t("gw.pol.token_stricter") : t("gw.pol.customer_replaces")}
         footer={<><Button onClick={() => setEdit(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={saveEdit.isPending} onClick={() => saveEdit.mutate()}>{t("common.save")}</Button></>}>
         {saveEdit.isError && <Alert tone="offline" className="mb-3">{errorMessage(saveEdit.error, t)}</Alert>}
-        {edit && <PolicyEditor scope={edit.scope} value={edit.policy} onChange={(p) => setEdit({ ...edit, policy: p })} tools={d.tools} />}
+        {edit && <PolicyEditor scope={edit.scope} value={edit.policy} onChange={(p) => setEdit({ ...edit, policy: p })} tools={d.tools} floor={d.floor} />}
       </Dialog>
     </>
+  );
+}
+
+function FloorCard({ floor }: { floor: string[] }) {
+  const { t } = useTranslation();
+  return (
+    <Card>
+      <CardHeader icon={<Lock />} title={t("security.floor.title")} description={t("security.floor.desc")} />
+      <CardBody>
+        <ul className="flex flex-wrap gap-1.5" aria-label={t("security.floor.title")}>
+          {[...floor].sort().map((n) => (
+            <li key={n} className="mono inline-flex items-center gap-1 rounded bg-sunken px-1.5 py-0.5 text-[11.5px]"><Lock className="size-3 text-warning" aria-hidden />{n}</li>
+          ))}
+        </ul>
+      </CardBody>
+    </Card>
   );
 }
 
