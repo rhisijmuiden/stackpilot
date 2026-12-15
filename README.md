@@ -248,6 +248,7 @@ see **[installation](docs/install.md)**.
 | – | **All GitHub repositories in the library automatically**, linked to customers later and deployable from the library | ✅ Done (v0.31.0) |
 | – | **Navigation 2.0**: a rail with seven areas and a panel with their pages, "Action needed" in the top bar, breadcrumbs, a menu per customer that only shows what is set up, and a compact layout | ✅ Done (v0.32.0) |
 | – | **MCP 2.0**: tool profiles per AI connection (only the areas it needs, or read only), compact tool list, guides per area, prompts, paged lists, output schemas, `get_job`, MCP 2026-07-28 and OAuth CIMD | ✅ Done (v0.33.0) |
+| – | **Security for AI agents**: passkeys, approvals signed with a passkey, a hard floor of protected actions, a kill switch that only a passkey (after a cooling-off time) turns off, AI connections locked until unlocked, honeytokens, rate limits and network binding | ✅ Done (v0.34.0) |
 
 What every release added: [release history](docs/history.md).
 

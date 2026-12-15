@@ -40,6 +40,7 @@ Stackpilot is built in phases. Each phase is one pull request and one minor rele
 | – | v0.30.0 | Active work: one page (and the MCP tool `list_active_work`) with everything that runs, waits or is planned per customer as "[Customer] - Task" (scheduled tasks and runs, runbooks, data transfers, agent jobs, deployments, approvals, changes, recovery), plus work items for longer work such as a disk or mail migration (`save_work_item`, scope `work`) |
 | – | v0.31.0 | Software library: every repository of the connected GitHub accounts is added automatically (right after a token is added, then every 15 minutes, and with **Sync now** / `sync_github_repos`), unlinked until you link it to a customer; archived and gone-from-GitHub are marked, never removed. **Deploy** from a library row, and a new deployment can link the repository to the target's customer in the same step (`link_customer`) |
 | – | v0.32.0 | Navigation 2.0: a narrow rail with seven areas (Today, Customers, Infrastructure, Operations, Automation, AI gateway, Knowledge, plus Settings and Help) and a collapsible panel with the pages of the current area; "Action needed" in the top bar gathers approvals, tickets, runbook input, uptime, certificates, VPN, firewall, Microsoft 365, changes and costs; breadcrumbs on every page; while working in a customer the menu hides what is not set up there and links to the customer overview, which splits "Set up" from "Not connected yet"; compact layout by default with "Comfortable" in the account menu |
+| – | v0.34.0 | Security for AI agents: passkeys (sign-in, step-up, recovery codes), approvals signed with an approver passkey and verified again before they run, a hard floor of protected actions no policy can allow, signed automatic actions, one kill switch that only an approver passkey turns off after a cooling-off time, AI connections locked until unlocked (just in time), honeytokens, rate limits, MCP network binding and OAuth hardening |
 | – | v0.33.0 | MCP 2.0: tool profiles per AI connection (areas, read only) and a tool list filtered by scopes, compact schemas, titles and hints, short instructions with a guide per area (`get_guide`), output schemas, paged lists, five prompts, `get_job` and waiting for approvals, MCP 2026-07-28, OAuth Client ID Metadata Documents, CI quality checks and 10 evaluation questions |
 
 ## What each phase added
@@ -282,6 +283,20 @@ maintenance, investigate an incident, backup check), `get_job` follows every bac
 `get_approval` can wait for a decision, MCP 2026-07-28 (stateless, `server/discover`, cache hints), OAuth Client ID
 Metadata Documents and `iss` in the authorization response. CI checks the tool list (areas, titles, description
 length, paging, output schemas, token budget) and `evals/` has 10 evaluation questions. No agent update is needed.
+
+**v0.34.0** protects Stackpilot against a stolen account or a malicious AI agent: everything that talks to it over
+the network is untrusted, and only a passkey in an admin's hand releases a dangerous action. Admins sign in with a
+passkey (recovery codes as fallback); dangerous changes in the app need a passkey step-up bound to exactly that
+request; once an approver passkey exists, every AI approval is signed with it (the server builds what is signed
+itself and checks the signature again before the call runs). A hard floor keeps destructive tools, commands, vault
+use, firewall changes and automatic actions at "approval" whatever a policy says; runbooks, recovery rules,
+deployments, custom commands and Proxmox maintenance run unattended only while their signed content is unchanged.
+The kill switch ("Stop all AI", also the MCP tool `emergency_stop` and a "This wasn't me" link in approval mails)
+stops every AI call, reads too; only an approver passkey turns it off, after a cooling-off time. AI connections are
+locked until an approver unlocks them for a few hours; decoys (honeytokens), rate limits and rejected approvals
+lock a connection, and a decoy or a reused refresh token can only be cleared explicitly. MCP can be bound to
+networks, OAuth tokens are short-lived with reuse detection, and the CLI on the server (`mmn security`) is the
+way back. No agent update is needed for the app itself; the agent refuses sensitive paths from its next update.
 
 Bug fix releases in between (v0.2.1, v0.6.1, v0.6.2, v0.7.1, v0.27.1, v0.29.1, v0.33.1) are listed on the releases page. v0.27.1: the
 Windows agent marks its own restart after a self-update (event 7031) as expected in the event log, and a command

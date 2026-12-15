@@ -243,6 +243,7 @@ zie **[installatie](docs/install.md)** (Engels).
 | – | **Alle GitHub-repositories automatisch in de bibliotheek**, later aan klanten koppelen en vanuit de bibliotheek uitrollen | ✅ Klaar (v0.31.0) |
 | – | **Navigatie 2.0**: een balk met zeven gebieden en een paneel met hun pagina's, "Actie nodig" in de bovenbalk, een kruimelpad, een menu per klant dat alleen toont wat is ingericht, en een compacte weergave | ✅ Klaar (v0.32.0) |
 | – | **MCP 2.0**: toolprofielen per AI-koppeling (alleen de onderdelen die hij nodig heeft, of alleen lezen), compacte toollijst, gidsen per onderdeel, prompts, lijsten in pagina's, outputschema's, `get_job`, MCP 2026-07-28 en OAuth CIMD | ✅ Klaar (v0.33.0) |
+| – | **Beveiliging tegen AI-agents**: passkeys, goedkeuringen ondertekend met een passkey, een harde ondergrens van beschermde acties, een noodstop die alleen een passkey (na bedenktijd) uitzet, AI-koppelingen vergrendeld tot ze ontgrendeld worden, honeytokens, limieten en netwerkbinding | ✅ Klaar (v0.34.0) |
 
 Wat elke release toevoegde: [releasegeschiedenis](docs/history.md) (Engels).
 
