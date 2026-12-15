@@ -223,8 +223,16 @@ async def test_kill_switch(admin_client, client):
         g, err = await _call(client, token, "get_guardrails", {}, 12)
         assert err is None and g["paused"] is True and g["tools"]["run_command"] == "destructive"
     finally:
+        # Security phase 1: resuming is the kill-switch-off flow (step-up + cooling-off time).
         r = await c.post("/api/gateway/resume")
-        assert r.json()["paused"] is False
+        assert r.status_code == 202 and r.json()["paused"] is True and r.json()["resume_at"]
+        from mmn.db import sessionmaker
+        from mmn.services import passkeys
+
+        async with sessionmaker()() as db:
+            assert await passkeys.resume_due(db, now=datetime.now().astimezone() + timedelta(hours=1))
+            await db.commit()
+        assert (await c.get("/api/gateway/status")).json()["paused"] is False
     data, err = await _call(client, token, "update_customer", {"customer": cust["name"], "sla": "z"}, 13)
     assert err is None and data.get("status") != "pending_approval"
 

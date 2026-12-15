@@ -665,15 +665,56 @@ class ApprovalError(Exception):
 _running: set[asyncio.Task] = set()
 
 
-async def decide_approval(db: AsyncSession, a: AiApproval, *, approve: bool, by: str, note: str | None) -> AiApproval:
+def approval_hash(a: AiApproval, args: Any) -> str:
+    """The action hash an approver signs for this approval (security phase 1, see services/signing.py)."""
+    from mmn.services.signing import action_hash, approval_payload
+
+    return action_hash("approval", approval_payload(
+        approval_id=a.id, tool=a.tool, risk=a.risk, args=args, customer_ids=a.customer_ids, token_id=a.token_id,
+        created_at=a.created_at, run_after=a.run_after))
+
+
+def approval_args(a: AiApproval) -> Any:
+    """The full, decrypted arguments of an approval (None when they can't be read)."""
+    try:
+        return json.loads(decrypt_secret(a.args_enc) or "null")
+    except ValueError:
+        return None
+
+
+async def signature_valid(db: AsyncSession, a: AiApproval, args: Any) -> bool:
+    """Verify the stored passkey signature of an approval again, from the database alone."""
+    from mmn.services import passkeys
+
+    if not a.signature or args is None:
+        return False
+    expected = approval_hash(a, args)
+    if a.action_hash and a.action_hash != expected:
+        return False
+    cred = await passkeys.verify_stored_signature(db, a.signature, expected, approver_only=True)
+    return cred is not None and cred.credential_id == a.signed_by_credential and cred.user.username == a.decided_by
+
+
+async def decide_approval(db: AsyncSession, a: AiApproval, *, approve: bool, by: str, note: str | None,
+                          signature: dict[str, Any] | None = None, action_hash: str | None = None,
+                          credential_id: str | None = None) -> AiApproval:
+    """Approve or reject. In strict mode an approval needs a verified passkey signature (the API checks it,
+    ``execute`` checks it again)."""
+    from mmn.services.floor import strict_mode
+
     await expire_old(db)
     await db.refresh(a)
     if a.status != "pending":
         raise ApprovalError(f"already {a.status}")
     if approve:
+        if (await get_setting(db, "security")).get("kill_switch"):
+            raise ApprovalError("kill_switch")
         cfg = await gateway_settings(db)
         if cfg.get("paused"):
             raise ApprovalError("AI actions are paused; resume them first")
+        if signature is None and await strict_mode(db):
+            raise ApprovalError("a passkey signature of an approver is required")
+        a.action_hash, a.signature, a.signed_by_credential = action_hash, signature, credential_id
     a.status = "approved" if approve else "rejected"
     a.decided_at, a.decided_by, a.decision_note = datetime.now(UTC), by, (note or "").strip()[:2000] or None
     if not approve:
@@ -789,6 +830,12 @@ async def create_runbook_approval(db: AsyncSession, *, run_id: str, step: int, l
     return a
 
 
+async def _strict(db: AsyncSession) -> bool:
+    from mmn.services.floor import strict_mode
+
+    return await strict_mode(db)
+
+
 def _store_result(result: Any) -> Any:
     data = json.loads(json.dumps(result, default=str))
     raw = json.dumps(data)
@@ -822,12 +869,15 @@ async def execute(approval_id: str) -> None:
         elif not system and (tok is None or tok.revoked or (tok.expires_at and tok.expires_at < now)
                              or not tok.user.is_active):
             problem = "the token that asked for this was revoked or expired"
-        try:
-            args = json.loads(decrypt_secret(a.args_enc) or "null")
-        except ValueError:
-            args = None
+        args = approval_args(a)
         if args is None and problem is None:
             problem = "the stored arguments could not be read"
+        if problem is None and (await get_setting(db, "security")).get("kill_switch"):
+            problem = "the kill switch is on"
+        if problem is None and (a.signature or await _strict(db)) and not await signature_valid(db, a, args):
+            # Security phase 1: verified again here, from the stored signature and the public key in the
+            # database, so changing the stored arguments (or the row) after signing gets nothing run.
+            problem = "no valid signature"
         if problem:
             a.status, a.error, a.executed_at, a.args_enc = "failed", problem, now, None
             await db.commit()

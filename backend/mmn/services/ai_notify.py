@@ -84,9 +84,16 @@ async def _mail(db: AsyncSession, cfg: dict[str, Any], n: Notice) -> None:
                 paras.append(t(lang, "approval.reason", reason=a.ai_reason))
             if a.reasons:
                 paras.append(t(lang, "approval.why", why="; ".join(reason_text(r) for r in a.reasons)))
+            muted = [t(lang, "approval.expires", expires=a.expires_at.strftime("%Y-%m-%d %H:%M"))]
+            if n.url:
+                # Security phase 1: "This wasn't me — stop everything" (a signed link, works without login).
+                from mmn.services.passkeys import killswitch_link_token
+
+                base = n.url.split("/ai/approvals", 1)[0]
+                muted.append(t(lang, "approval.not_me",
+                               url=f"{base}/api/security/kill-switch/link/{killswitch_link_token(a.id)}"))
             content = MailContent(subject=t(lang, "approval.subject", tool=a.tool, who=who), title=t(lang, "approval.title"),
-                                  paragraphs=paras,
-                                  muted=[t(lang, "approval.expires", expires=a.expires_at.strftime("%Y-%m-%d %H:%M"))],
+                                  paragraphs=paras, muted=muted,
                                   button_url=n.url, button_label=t(lang, "approval.button") if n.url else None)
         await send_mail(db, to, content, lang)
 

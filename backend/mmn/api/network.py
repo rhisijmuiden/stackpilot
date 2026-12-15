@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db
 from mmn.models import Node, User
@@ -196,7 +196,7 @@ def _fw_target(t: FwTarget) -> str:
     return {"cluster": "cluster", "node": "node", "guest": f"guest {t.vmid}", "group": f"group {t.group}"}[t.level]
 
 
-@router.put("/api/firewall/{node_id}/options")
+@router.put("/api/firewall/{node_id}/options", dependencies=[Depends(require_stepup("firewall.change"))])
 async def firewall_options(node_id: str, body: FwOptionsIn, request: Request, db: AsyncSession = Depends(get_db),
                            admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -212,7 +212,7 @@ class RuleAddIn(FwTarget):
     rule: network.RuleIn
 
 
-@router.post("/api/firewall/{node_id}/rules", status_code=201)
+@router.post("/api/firewall/{node_id}/rules", status_code=201, dependencies=[Depends(require_stepup("firewall.change"))])
 async def add_rule(node_id: str, body: RuleAddIn, request: Request, db: AsyncSession = Depends(get_db),
                    admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -225,7 +225,7 @@ class RuleDeleteIn(FwTarget):
     pos: int = Field(ge=0, le=10000)
 
 
-@router.post("/api/firewall/{node_id}/rules/delete")
+@router.post("/api/firewall/{node_id}/rules/delete", dependencies=[Depends(require_stepup("firewall.change"))])
 async def delete_rule(node_id: str, body: RuleDeleteIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)

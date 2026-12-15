@@ -52,6 +52,10 @@ def database():
     # tests set their own policies (see test_gateway.py).
     _psql_db("INSERT INTO ai_policies (id, scope, scope_id, risks, tools, outside_window, paused, updated_at) "
              "VALUES ('testglobal', 'global', NULL, '{\"destructive\": \"allow\"}', '{}', 'ignore', false, now())")
+    # Security phase 1: most tests sign in as an admin with only a password. The passkey tests switch the
+    # enrollment requirement on themselves (see test_passkeys.py).
+    _psql_db("INSERT INTO settings (key, value, updated_at) "
+             "VALUES ('security', '{\"passkeys_required_for_admins\": false}', now())")
     yield
 
 

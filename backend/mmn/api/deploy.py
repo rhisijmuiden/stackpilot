@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.network import run
 from mmn.api.proxmox import _err
 from mmn.db import get_db
@@ -100,7 +100,7 @@ async def list_deployments(db: AsyncSession = Depends(get_db), _: User = Depends
     return [deploy.deployment_out(d, base) for d in await deploy.list_deployments(db)]
 
 
-@router.post("/api/deployments", status_code=201)
+@router.post("/api/deployments", status_code=201, dependencies=[Depends(require_stepup("deployment.save"))])
 async def create(body: deploy.DeploymentIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     d = await run(db, request, admin, "deploy.save", body.name,
@@ -113,7 +113,7 @@ class WithContainerIn(BaseModel):
     container: guests.CreateCtIn
 
 
-@router.post("/api/deployments/with-container", status_code=202)
+@router.post("/api/deployments/with-container", status_code=202, dependencies=[Depends(require_stepup("deployment.save"))])
 async def create_with_container(body: WithContainerIn, request: Request, db: AsyncSession = Depends(get_db),
                                 admin: User = Depends(require_admin)):
     d, job = await run(db, request, admin, "deploy.create_container", body.deployment.name,
@@ -143,7 +143,7 @@ async def webhook_info(dep_id: str, db: AsyncSession = Depends(get_db), _: User 
             "events": ["push"]}
 
 
-@router.put("/api/deployments/{dep_id}")
+@router.put("/api/deployments/{dep_id}", dependencies=[Depends(require_stepup("deployment.save"))])
 async def update(dep_id: str, body: deploy.DeploymentIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     try:

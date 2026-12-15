@@ -68,7 +68,8 @@ async def vault_status(db: AsyncSession = Depends(get_db), sess: UserSession | N
 
 
 class UnlockIn(BaseModel):
-    password: str = Field(min_length=1, max_length=1024)
+    # Empty for a user with a passkey: then a passkey step-up ("vault.unlock") replaces the password.
+    password: str = Field(default="", max_length=1024)
 
 
 @router.post("/unlock")
@@ -77,7 +78,15 @@ async def unlock(body: UnlockIn, request: Request, db: AsyncSession = Depends(ge
     ip = client_ip(request)
     if not unlock_limiter.hit(admin.id):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_attempts")
-    if sess is None or not verify_password(admin.password_hash, body.password):
+    from mmn.services import passkeys
+
+    if sess is not None and await passkeys.has_passkey(db, admin.id):
+        # Security phase 1: with a passkey the password is not enough (raises 403 stepup_required).
+        try:
+            await passkeys.check_stepup(db, request, sess, "vault.unlock", await passkeys.stepup_payload(request))
+        except passkeys.PasskeyError as e:
+            raise HTTPException(e.status, detail={"code": e.code, "action": "vault.unlock", **e.extra}) from e
+    elif sess is None or not body.password or not verify_password(admin.password_hash, body.password):
         await vault.log_access(db, None, "unlock", username=admin.username, ip=ip, success=False)
         await audit(db, "vault.unlock", user=admin, ip=ip, success=False)
         await db.commit()

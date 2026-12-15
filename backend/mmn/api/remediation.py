@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import current_user, require_admin
+from mmn.api.deps import current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import Alert, Node, RemediationAttempt, RemediationRule, RunbookRun, User
 from mmn.services import netwatch, remediation, tenancy
@@ -138,7 +138,7 @@ async def _save(db: AsyncSession, r: RemediationRule | None, body: RuleBody, adm
     return r
 
 
-@router.post("/rules", status_code=201)
+@router.post("/rules", status_code=201, dependencies=[Depends(require_stepup("remediation.save"))])
 async def create_rule(body: RuleBody, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     r = await _save(db, None, body, admin)
     await db.commit()
@@ -155,7 +155,7 @@ async def get_rule(rid: str, db: AsyncSession = Depends(get_db), _: User = Depen
     return remediation.rule_out(r, names, rbs)
 
 
-@router.put("/rules/{rid}")
+@router.put("/rules/{rid}", dependencies=[Depends(require_stepup("remediation.save"))])
 async def update_rule(rid: str, body: RuleBody, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     r = await _save(db, await _rule(db, rid), body, admin)
@@ -208,7 +208,7 @@ class PresetBody(BaseModel):
     local: bool | None = None
 
 
-@router.post("/presets/{key}", status_code=201)
+@router.post("/presets/{key}", status_code=201, dependencies=[Depends(require_stepup("remediation.save"))])
 async def add_preset(key: str, body: PresetBody, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
     try:

@@ -172,6 +172,18 @@ async def _approvals_due_job() -> None:
         log.exception("starting approved calls failed")
 
 
+async def _kill_switch_resume_job() -> None:
+    """Security phase 1: the kill switch goes off once its cooling-off time has passed."""
+    from mmn.services import passkeys
+
+    try:
+        async with sessionmaker()() as db:
+            await passkeys.resume_due(db)
+            await db.commit()
+    except Exception:  # noqa: BLE001
+        log.exception("kill switch resume check failed")
+
+
 async def _runbooks_job() -> None:
     from mmn.services import runbooks
 
@@ -362,6 +374,8 @@ async def start() -> None:
                       coalesce=True, max_instances=1)
     scheduler.add_job(_approvals_expire_job, "interval", minutes=5, id="ai-approvals-expire", replace_existing=True)
     scheduler.add_job(_approvals_due_job, "interval", minutes=1, id="ai-approvals-due", replace_existing=True,
+                      coalesce=True, max_instances=1)
+    scheduler.add_job(_kill_switch_resume_job, "interval", minutes=1, id="kill-switch-resume", replace_existing=True,
                       coalesce=True, max_instances=1)
     scheduler.add_job(_runbooks_job, "interval", seconds=30, id="runbooks-tick", replace_existing=True,
                       coalesce=True, max_instances=1)

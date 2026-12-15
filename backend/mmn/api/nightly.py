@@ -96,6 +96,11 @@ class ApproveAllIn(BaseModel):
 async def approve_all(rid: str, body: ApproveAllIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     """Approve every pending proposal of a run (or of one customer in it) with one click."""
+    from mmn.services.floor import strict_mode
+
+    if await strict_mode(db):
+        # Security phase 1: every approval needs its own passkey signature.
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "signature_required"})
     if await db.get(NightlyRun, rid) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="not_found")
     approved, started, errors = [], 0, []

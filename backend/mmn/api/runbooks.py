@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import Environment, Runbook, RunbookRun, User
 from mmn.services import gateway, runbook_templates, runbooks
@@ -144,7 +144,7 @@ async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: Us
     return rb
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(require_stepup("runbook.save"))])
 async def create(body: RunbookIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     rb = await _save(db, None, body, admin)
@@ -234,7 +234,7 @@ async def get_runbook(rid: str, db: AsyncSession = Depends(get_db), _: User = De
     return runbooks.runbook_out(rb, (await _names(db)).get(rb.customer_id))
 
 
-@router.put("/{rid}")
+@router.put("/{rid}", dependencies=[Depends(require_stepup("runbook.save"))])
 async def update(rid: str, body: RunbookIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     rb = await _save(db, await _runbook(db, rid), body, admin)

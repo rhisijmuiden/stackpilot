@@ -10,9 +10,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, get_session, require_admin, require_stepup
 from mmn.db import get_db
-from mmn.models import AiApproval, AiPolicy, ApiToken, AuditLog, Environment, Role, User
+from mmn.models import AiApproval, AiPolicy, ApiToken, AuditLog, Environment, Role, User, UserSession
 from mmn.services import events, floor, gateway, tenancy
 from mmn.services.audit import audit
 from mmn.services.settings_store import get_setting, set_setting
@@ -180,16 +180,25 @@ class DecisionIn(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class ApproveIn(DecisionIn):
+    # Security phase 1: the passkey signature over the approval hash (POST /api/security/approvals/{aid}/options).
+    challenge_id: str | None = Field(default=None, max_length=64)
+    credential: dict[str, Any] | None = None
+
+
 @router.post("/approvals/{aid}/approve")
-async def approve(aid: str, body: DecisionIn, request: Request, db: AsyncSession = Depends(get_db),
-                  admin: User = Depends(require_admin)):
+async def approve(aid: str, body: ApproveIn, request: Request, db: AsyncSession = Depends(get_db),
+                  sess: UserSession | None = Depends(get_session), admin: User = Depends(require_admin)):
+    from mmn.api.security import verify_approval_signature
+
     a = await _approval(db, aid)
+    signed = await verify_approval_signature(db, a, admin, sess, body.challenge_id, body.credential)
     try:
-        await gateway.decide_approval(db, a, approve=True, by=admin.username, note=body.note)
+        await gateway.decide_approval(db, a, approve=True, by=admin.username, note=body.note, **signed)
     except gateway.ApprovalError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(e)) from e
     await audit(db, "ai.approval.approve", user=admin, target=f"{a.tool} {a.target or ''}".strip()[:255],
-                ip=client_ip(request), approval_id=a.id, note=body.note)
+                ip=client_ip(request), approval_id=a.id, note=body.note, signed=bool(signed))
     await db.commit()
     gateway.after_approved(a)
     return gateway.approval_out(a)
@@ -258,14 +267,14 @@ async def _save(db: AsyncSession, scope: str, sid: str | None, body: PolicyIn, a
     return gateway.policy_out(p, scope, sid)
 
 
-@router.put("/policies/global")
+@router.put("/policies/global", dependencies=[Depends(require_stepup("ai.policy"))])
 async def put_global(body: PolicyIn, request: Request, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
     body.paused = False  # the global pause is the kill switch
     return await _save(db, "global", None, body, admin, request, "defaults")
 
 
-@router.put("/policies/customers/{cid}")
+@router.put("/policies/customers/{cid}", dependencies=[Depends(require_stepup("ai.policy"))])
 async def put_customer(cid: str, body: PolicyIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     e = await db.get(Environment, cid)
@@ -274,7 +283,7 @@ async def put_customer(cid: str, body: PolicyIn, request: Request, db: AsyncSess
     return await _save(db, "customer", cid, body, admin, request, e.name)
 
 
-@router.put("/policies/tokens/{tid}")
+@router.put("/policies/tokens/{tid}", dependencies=[Depends(require_stepup("ai.policy"))])
 async def put_token(tid: str, body: PolicyIn, request: Request, db: AsyncSession = Depends(get_db),
                     admin: User = Depends(require_admin)):
     t = await db.get(ApiToken, tid)
@@ -283,7 +292,7 @@ async def put_token(tid: str, body: PolicyIn, request: Request, db: AsyncSession
     return await _save(db, "token", tid, body, admin, request, t.name)
 
 
-@router.delete("/policies/{scope}/{sid}", status_code=204)
+@router.delete("/policies/{scope}/{sid}", status_code=204, dependencies=[Depends(require_stepup("ai.policy"))])
 async def delete_policy(scope: str, sid: str, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     kind = {"customers": "customer", "tokens": "token"}.get(scope)
@@ -330,7 +339,7 @@ class SettingsIn(BaseModel):
     notify_mail_to: str = Field("", max_length=1000)
 
 
-@router.put("/settings")
+@router.put("/settings", dependencies=[Depends(require_stepup("ai.settings"))])
 async def put_settings(body: SettingsIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     cfg = await set_setting(db, "ai_gateway", body.model_dump())
@@ -365,23 +374,33 @@ class PauseIn(BaseModel):
 
 @router.post("/pause")
 async def pause(body: PauseIn, request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
+    """Stopping needs no passkey. Also turns the hard kill switch on (security phase 1)."""
+    from mmn.services.floor import kill_switch_on
+
     cfg = await set_setting(db, "ai_gateway", {"paused": True, "pause_reads": body.pause_reads, "pause_note": body.note,
                                                "paused_by": admin.username,
                                                "paused_at": datetime.now(UTC).isoformat()})
+    await kill_switch_on(db, admin.username, body.note)
+    await set_setting(db, "security", {"kill_switch_resume_at": None, "kill_switch_resume_by": None})
     await audit(db, "ai.pause", user=admin, ip=client_ip(request), note=body.note or None, pause_reads=body.pause_reads)
     await db.commit()
     events.publish("gateway.paused", {"paused": True})
     return _settings_out(cfg)
 
 
-@router.post("/resume")
+@router.post("/resume", status_code=202, dependencies=[Depends(require_stepup("killswitch.off"))])
 async def resume(request: Request, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    cfg = await set_setting(db, "ai_gateway", {"paused": False, "pause_reads": False, "pause_note": "",
-                                               "paused_by": None, "paused_at": None})
-    await audit(db, "ai.resume", user=admin, ip=client_ip(request))
+    """Same as POST /api/security/kill-switch/off: signed by an approver, and only after the cooling-off time
+    (``security.resume_delay_minutes``). Until then everything stays paused."""
+    from mmn.services import passkeys
+
+    at = await passkeys.request_resume(db, admin.username)
+    await audit(db, "security.kill_switch.resume_requested", user=admin, ip=client_ip(request),
+                resume_at=at.isoformat(), via="gateway.resume")
+    await passkeys.alert(db, "killswitch.off_requested", by=admin.username, at=at.strftime("%Y-%m-%d %H:%M UTC"))
     await db.commit()
-    events.publish("gateway.paused", {"paused": False})
-    return _settings_out(cfg)
+    events.publish("security.changed", {})
+    return {**_settings_out(await get_setting(db, "ai_gateway")), "resume_at": at}
 
 
 @router.get("/status")

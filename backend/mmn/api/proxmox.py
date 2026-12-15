@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.config import get_settings
 from mmn.db import get_db
 from mmn.models import Node, NodeJob, PairingCode, User
@@ -215,7 +215,7 @@ async def list_pairing(db: AsyncSession = Depends(get_db), _: User = Depends(req
     return [nodes.pairing_out(p) for p in rows]
 
 
-@router.post("/api/pairing", status_code=201)
+@router.post("/api/pairing", status_code=201, dependencies=[Depends(require_stepup("pairing.create"))])
 async def create_pairing(body: PairingIn, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     try:
@@ -359,7 +359,7 @@ async def apply_updates(node_id: str, request: Request, db: AsyncSession = Depen
     return await _job_action(db, request, admin, node_id, "node.updates.apply", nodes.apply_updates)
 
 
-@router.post("/api/nodes/{node_id}/agent/update", status_code=202)
+@router.post("/api/nodes/{node_id}/agent/update", status_code=202, dependencies=[Depends(require_stepup("agent.update"))])
 async def update_agent(node_id: str, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     return await _job_action(db, request, admin, node_id, "node.agent.update", nodes.update_agent)

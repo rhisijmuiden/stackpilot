@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user
+from mmn.api.deps import client_ip, current_user, require_stepup
 from mmn.api.tokens import ADMIN_ONLY_SCOPES, SCOPES, TOKEN_PREFIX
 from mmn.db import get_db
 from mmn.models import ApiToken, OAuthClient, OAuthCode, OAuthUsedRefresh, Role, User
@@ -302,7 +302,8 @@ class ApproveIn(BaseModel):
 
 @router.post("/api/oauth/approve")
 async def approve(body: ApproveIn, request: Request, db: AsyncSession = Depends(get_db),
-                  user: User = Depends(current_user)):
+                  user: User = Depends(current_user), _stepup: None = Depends(require_stepup(
+                      "oauth.connect", when=lambda p: not isinstance(p, dict) or p.get("approve", True) is not False))):
     client = await get_client(db, body.client_id)
     if client is None or body.redirect_uri not in client.redirect_uris:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="invalid_client")

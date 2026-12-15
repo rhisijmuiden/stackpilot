@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.config import get_settings
 from mmn.db import get_db
 from mmn.models import User
@@ -68,7 +68,7 @@ class ChannelIn(BaseModel):
     channel: Literal["production", "test"]
 
 
-@router.put("/updates/channel")
+@router.put("/updates/channel", dependencies=[Depends(require_stepup("update.channel"))])
 async def channel(body: ChannelIn, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     await updates.set_channel(db, body.channel)
@@ -86,7 +86,7 @@ class ApplyIn(BaseModel):
     tag: str
 
 
-@router.post("/updates/apply", status_code=202)
+@router.post("/updates/apply", status_code=202, dependencies=[Depends(require_stepup("update.install"))])
 async def apply(body: ApplyIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     cfg = await get_setting(db, "updates")

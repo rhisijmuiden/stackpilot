@@ -7,7 +7,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import AuditLog, User
 from mmn.services.audit import audit
@@ -76,7 +76,7 @@ async def get_mail(db: AsyncSession = Depends(get_db), _: User = Depends(require
     return await get_mail_settings(db)
 
 
-@router.put("/mail")
+@router.put("/mail", dependencies=[Depends(require_stepup("mail.settings"))])
 async def put_mail(body: MailSettingsIn, request: Request, db: AsyncSession = Depends(get_db),
                    admin: User = Depends(require_admin)):
     try:

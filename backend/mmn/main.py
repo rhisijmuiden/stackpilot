@@ -34,6 +34,7 @@ from mmn.api import (
     remediation,
     reports,
     runbooks,
+    security,
     servers,
     settings,
     software,
@@ -213,7 +214,7 @@ def create_app() -> FastAPI:
               gateway.router, hub.router, workstations.router, reports.router, protection.router, nightly.router,
               runbooks.router, remediation.router, uptime.router, tickets.router, portal.router,
               documents.router, vault.router, m365.router, netsec.router, costs.router, changes.router, integrations.router,
-              software.router, work.router):
+              software.router, work.router, security.router):
         app.include_router(r)
     app.mount("/mcp", mcp_app)
     return app

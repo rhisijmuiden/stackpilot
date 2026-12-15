@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user
+from mmn.api.deps import client_ip, current_user, require_stepup
 from mmn.db import get_db
 from mmn.models import ApiToken, Role, User
 from mmn.security import hash_token, new_token
@@ -181,7 +181,7 @@ class CustomersIn(BaseModel):
     customer_ids: list[str] | None = Field(default=None, max_length=500)
 
 
-@router.put("/connections/{client_id:path}/customers")
+@router.put("/connections/{client_id:path}/customers", dependencies=[Depends(require_stepup("token.change"))])
 async def set_connection_customers(client_id: str, body: CustomersIn, request: Request,
                                    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Limit an AI app connected through OAuth to some customers (also for its next refresh)."""
@@ -197,7 +197,7 @@ async def set_connection_customers(client_id: str, body: CustomersIn, request: R
     return {"customer_ids": ids}
 
 
-@router.put("/{token_id}/customers", response_model=TokenOut)
+@router.put("/{token_id}/customers", response_model=TokenOut, dependencies=[Depends(require_stepup("token.change"))])
 async def set_token_customers(token_id: str, body: CustomersIn, request: Request, db: AsyncSession = Depends(get_db),
                               user: User = Depends(current_user)):
     tok = await db.get(ApiToken, token_id)
@@ -224,7 +224,7 @@ def _change_scopes(current: list[str], body: ScopesIn, user: User) -> list[str]:
     return sorted((set(current or []) | set(body.add) | {"read"}) - (set(body.remove) - {"read"}))
 
 
-@router.post("/{token_id}/scopes", response_model=TokenOut)
+@router.post("/{token_id}/scopes", response_model=TokenOut, dependencies=[Depends(require_stepup("token.change"))])
 async def change_token_scopes(token_id: str, body: ScopesIn, request: Request, db: AsyncSession = Depends(get_db),
                               user: User = Depends(current_user)):
     """Add or remove scopes of an existing token (for example ``hub`` for the MCP hub)."""
@@ -237,7 +237,7 @@ async def change_token_scopes(token_id: str, body: ScopesIn, request: Request, d
     return tok
 
 
-@router.post("/connections/{client_id:path}/scopes")
+@router.post("/connections/{client_id:path}/scopes", dependencies=[Depends(require_stepup("token.change"))])
 async def change_connection_scopes(client_id: str, body: ScopesIn, request: Request,
                                    db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Add or remove scopes of an AI app connected through OAuth (also kept on its next refresh)."""
@@ -281,7 +281,7 @@ async def list_profiles(_: User = Depends(current_user)):
     return await mcp_usage.profiles_overview()
 
 
-@router.put("/{token_id}/profile", response_model=TokenOut)
+@router.put("/{token_id}/profile", response_model=TokenOut, dependencies=[Depends(require_stepup("token.change"))])
 async def set_token_profile(token_id: str, body: ProfileIn, request: Request, db: AsyncSession = Depends(get_db),
                             user: User = Depends(current_user)):
     tok = await db.get(ApiToken, token_id)
@@ -293,7 +293,26 @@ async def set_token_profile(token_id: str, body: ProfileIn, request: Request, db
     return tok
 
 
-@router.put("/connections/{client_id:path}/profile")
+class TokenPatch(BaseModel):
+    read_while_locked: bool
+
+
+@router.patch("/{token_id}", dependencies=[Depends(require_stepup(
+    "token.update", when=lambda p: isinstance(p, dict) and p.get("read_while_locked") is True))])
+async def patch_token(token_id: str, body: TokenPatch, request: Request, db: AsyncSession = Depends(get_db),
+                      user: User = Depends(current_user)):
+    """Security phase 1: may this AI connection still read while it is locked? Turning it on needs a step-up."""
+    tok = await db.get(ApiToken, token_id)
+    if tok is None or tok.revoked or (tok.user_id != user.id and user.role != Role.admin):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    tok.read_while_locked = body.read_while_locked
+    await audit(db, "token.read_while_locked", user=user, target=tok.name, ip=client_ip(request),
+                enabled=body.read_while_locked)
+    await db.commit()
+    return {**TokenOut.model_validate(tok).model_dump(), "read_while_locked": tok.read_while_locked}
+
+
+@router.put("/connections/{client_id:path}/profile", dependencies=[Depends(require_stepup("token.change"))])
 async def set_connection_profile(client_id: str, body: ProfileIn, request: Request,
                                  db: AsyncSession = Depends(get_db), user: User = Depends(current_user)):
     """Set the tool profile of an AI app connected through OAuth (also kept on its next refresh)."""
@@ -309,7 +328,7 @@ async def set_connection_profile(client_id: str, body: ProfileIn, request: Reque
     return {"tool_profile": prof}
 
 
-@router.post("", response_model=TokenCreated, status_code=201)
+@router.post("", response_model=TokenCreated, status_code=201, dependencies=[Depends(require_stepup("token.create"))])
 async def create_token(body: TokenCreate, request: Request, db: AsyncSession = Depends(get_db),
                        user: User = Depends(current_user)):
     if user.role != Role.admin and set(body.scopes) & ADMIN_ONLY_SCOPES:

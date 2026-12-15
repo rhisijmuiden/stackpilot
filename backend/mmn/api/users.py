@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, require_admin
+from mmn.api.deps import client_ip, require_admin, require_stepup
 from mmn.api.schemas import UserCreate, UserOut, UserUpdate
 from mmn.db import get_db
 from mmn.models import Role, User, UserSession
@@ -24,7 +24,7 @@ async def list_users(db: AsyncSession = Depends(get_db), _: User = Depends(requi
     return (await db.execute(select(User).order_by(User.username))).scalars().all()
 
 
-@router.post("", response_model=UserOut, status_code=201)
+@router.post("", response_model=UserOut, status_code=201, dependencies=[Depends(require_stepup("user.create"))])
 async def create_user(body: UserCreate, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     if (await db.execute(select(User).where(User.username == body.username))).scalar_one_or_none():
@@ -40,7 +40,7 @@ async def create_user(body: UserCreate, request: Request, db: AsyncSession = Dep
     return user
 
 
-@router.patch("/{user_id}", response_model=UserOut)
+@router.patch("/{user_id}", response_model=UserOut, dependencies=[Depends(require_stepup("user.update"))])
 async def update_user(user_id: str, body: UserUpdate, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     user = await db.get(User, user_id)
@@ -67,7 +67,7 @@ async def update_user(user_id: str, body: UserUpdate, request: Request, db: Asyn
     return user
 
 
-@router.delete("/{user_id}", status_code=204)
+@router.delete("/{user_id}", status_code=204, dependencies=[Depends(require_stepup("user.delete"))])
 async def delete_user(user_id: str, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     user = await db.get(User, user_id)

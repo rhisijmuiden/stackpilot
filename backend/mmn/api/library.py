@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db
 from mmn.models import ScheduledTask, TaskRun, User
@@ -300,7 +300,7 @@ async def list_tasks(db: AsyncSession = Depends(get_db), _: User = Depends(curre
     return {"tasks": [tasks.task_out(t) for t in rows], "settings": await get_setting(db, "schedules")}
 
 
-@router.post("/api/tasks", status_code=201)
+@router.post("/api/tasks", status_code=201, dependencies=[Depends(require_stepup("task.save", when=lambda p: isinstance(p, dict) and p.get("kind") == "custom_command"))])
 async def create_task(body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:
@@ -343,7 +343,7 @@ async def get_task(task_id: str, db: AsyncSession = Depends(get_db), _: User = D
     return {**tasks.task_out(t), "targets_now": await tasks.resolve_targets(db, t.kind, t.targets, t.options)}
 
 
-@router.put("/api/tasks/{task_id}")
+@router.put("/api/tasks/{task_id}", dependencies=[Depends(require_stepup("task.save", when=lambda p: isinstance(p, dict) and p.get("kind") == "custom_command"))])
 async def update_task(task_id: str, body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:
