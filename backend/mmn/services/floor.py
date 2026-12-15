@@ -357,12 +357,20 @@ SENSITIVE_TEXT = "refused: sensitive path"
 _SENSITIVE_DIRS = (
     "/var/lib/mcp-management-node", "/etc/mcp-management-node", "/opt/mcp-management-node",
     "/etc/ssl/private", "/etc/mmn-agent", "/etc/pve/priv", "/root/.ssh",
+    # The Proxmox VE cluster database holds every file of /etc/pve, /etc/pve/priv included.
+    "/var/lib/pve-cluster",
+)
+# Windows locations: also matched after a volume prefix (a shadow copy \\?\GLOBALROOT\Device\...\Windows\...,
+# an admin share \\host\C$\...).
+_SENSITIVE_DIRS_WINDOWS = (
     "/windows/system32/config/sam", "/windows/system32/config/system", "/windows/system32/config/security",
     "/programdata/stackpilot/agent",
 )
-_SENSITIVE_FILES = ("/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-")
+_SENSITIVE_FILES = ("/etc/shadow", "/etc/gshadow", "/etc/shadow-", "/etc/gshadow-",
+                    "/etc/proxmox-backup/shadow.json", "/etc/proxmox-backup/token.shadow")
 _SENSITIVE_BASENAMES = ("ntds.dit", "login data", "logins.json", "key4.db")
 _HOME_SSH = re.compile(r"^/home/[^/]+/\.ssh(/|$)")
+_SSH_HOST_KEY = re.compile(r"^ssh_host_[a-z0-9]+_key$")
 
 
 def norm_path(path: str) -> str:
@@ -376,23 +384,42 @@ def norm_path(path: str) -> str:
     return posixpath.normpath(p)
 
 
-def sensitive_path(path: str) -> bool:
-    p = norm_path(path)
+def _windows_form(p: str) -> str:
+    """What Windows opens: an alternate data stream (``SAM::$DATA``, ``logins.json:x``) and trailing dots and spaces
+    (``ntds.dit.``) of every component are dropped."""
+    parts = []
+    for c in p.split("/"):
+        if c in (".", ".."):
+            parts.append(c)
+            continue
+        parts.append(c.split(":", 1)[0].rstrip(". "))
+    return posixpath.normpath("/" + "/".join(x for x in parts if x))
+
+
+def _sensitive_norm(p: str) -> bool:
     if p in _SENSITIVE_FILES or p.startswith("/etc/sudoers"):
         return True
     for d in _SENSITIVE_DIRS:
         if p == d or p.startswith(d + "/"):
+            return True
+    for d in _SENSITIVE_DIRS_WINDOWS:
+        if p.endswith(d) or d + "/" in p:
             return True
     if _HOME_SSH.match(p):
         return True
     base = posixpath.basename(p)
     if base.startswith(("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa")) or base in _SENSITIVE_BASENAMES:
         return True
-    if base.endswith(".key"):
+    if base.endswith(".key") or _SSH_HOST_KEY.match(base):
         return True
     # .pem holds certificates as well as private keys: refused, except under a */certs/ directory, where
     # certificates stay readable for diagnosis (a private key belongs in */private/, which stays refused).
     return base.endswith(".pem") and "/certs/" not in p + "/"
+
+
+def sensitive_path(path: str) -> bool:
+    p = norm_path(path)
+    return _sensitive_norm(p) or _sensitive_norm(_windows_form(p))
 
 
 def contains_sensitive(path: str) -> bool:
@@ -405,5 +432,25 @@ def contains_sensitive(path: str) -> bool:
     # A Windows user profile holds browser login databases. Refusing every C:\Users\<name> copy would block normal
     # work; the agent's compiled-in list skips those files while it copies (agent/internal/transfer), so the
     # backend does not refuse the folder itself.
-    roots = [*_SENSITIVE_DIRS, *_SENSITIVE_FILES, "/etc/sudoers"]
-    return any(r.startswith(p + "/") for r in roots)
+    roots = [*_SENSITIVE_DIRS, *_SENSITIVE_DIRS_WINDOWS, *_SENSITIVE_FILES, "/etc/sudoers"]
+    forms = {p, _windows_form(p)}
+    if any(r.startswith(q + "/") for r in roots for q in forms):
+        return True
+    # A Windows folder above a sensitive location, also after a volume prefix (shadow copy, admin share).
+    parents = {d[:i] for d in _SENSITIVE_DIRS_WINDOWS for i in range(1, len(d)) if d[i] == "/"}
+    return any(q.endswith(x) for x in parents for q in forms)
+
+
+def log_paths_sensitive(paths: list[str] | None) -> bool:
+    """search_logs with text files: a path (a file, a folder searched 4 levels deep, or a glob) that is or holds a
+    sensitive location. For a glob the folder before the first wildcard counts (``/etc/sha*`` -> ``/etc``)."""
+    for raw in paths or []:
+        if not isinstance(raw, str):
+            return True
+        p = raw
+        m = re.search(r"[*?\[]", p)
+        if m:
+            p = posixpath.dirname(norm_path(p[:m.start()] + "x"))
+        if contains_sensitive(p) or sensitive_path(raw):
+            return True
+    return False

@@ -18,6 +18,9 @@ var ErrSensitive = errors.New("refused: sensitive path")
 var sensitiveDirs = []string{
 	"/var/lib/mcp-management-node", "/etc/mcp-management-node", "/opt/mcp-management-node",
 	"/etc/ssl/private", "/etc/mmn-agent", "/etc/pve/priv", "/root/.ssh",
+	// The Proxmox VE cluster database holds every file of /etc/pve, /etc/pve/priv included (SQLite, the keys as
+	// plain text inside).
+	"/var/lib/pve-cluster",
 }
 
 var sensitiveDirsWindows = []string{
@@ -25,7 +28,11 @@ var sensitiveDirsWindows = []string{
 	"/programdata/stackpilot/agent",
 }
 
-var sensitiveFiles = []string{"/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/gshadow-"}
+var sensitiveFiles = []string{"/etc/shadow", "/etc/shadow-", "/etc/gshadow", "/etc/gshadow-",
+	"/etc/proxmox-backup/shadow.json", "/etc/proxmox-backup/token.shadow"}
+
+// SSH host private keys (/etc/ssh/ssh_host_ed25519_key; the .pub files stay readable).
+var sshHostKey = regexp.MustCompile(`^ssh_host_[a-z0-9]+_key$`)
 
 var sensitiveBases = []string{"ntds.dit", "login data", "logins.json", "key4.db"}
 
@@ -43,11 +50,35 @@ func normPath(p string, windows bool) string {
 		if len(p) >= 2 && p[1] == ':' {
 			p = p[2:]
 		}
+		p = winComponents(p)
 	}
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
 	return path.Clean(p)
+}
+
+// winComponents drops what Windows ignores or treats as a stream in every path component: an alternate data
+// stream ("SAM::$DATA", "logins.json:x") and trailing dots and spaces ("SAM." opens SAM).
+func winComponents(p string) string {
+	parts := strings.Split(p, "/")
+	for i, c := range parts {
+		if j := strings.IndexByte(c, ':'); j >= 0 {
+			c = c[:j]
+		}
+		parts[i] = strings.TrimRight(c, ". ")
+		if c == "." || c == ".." {
+			parts[i] = c
+		}
+	}
+	return strings.Join(parts, "/")
+}
+
+// underAnywhere: the Windows locations also count when they come after a volume prefix, as in a shadow copy
+// (\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Windows\System32\config\SAM) or an admin share
+// (\\host\C$\ProgramData\Stackpilot\agent).
+func underAnywhere(p, dir string) bool {
+	return strings.HasSuffix(p, dir) || strings.Contains(p, dir+"/")
 }
 
 func under(p, dir string) bool {
@@ -64,13 +95,16 @@ func sensitiveNorm(p string, windows bool) bool {
 	if strings.HasPrefix(p, "/etc/sudoers") || homeSSH.MatchString(p) {
 		return true
 	}
-	dirs := sensitiveDirs
-	if windows {
-		dirs = append(append([]string{}, sensitiveDirs...), sensitiveDirsWindows...)
-	}
-	for _, d := range dirs {
+	for _, d := range sensitiveDirs {
 		if under(p, d) {
 			return true
+		}
+	}
+	if windows {
+		for _, d := range sensitiveDirsWindows {
+			if underAnywhere(p, d) {
+				return true
+			}
 		}
 	}
 	base := path.Base(p)
@@ -85,7 +119,7 @@ func sensitiveNorm(p string, windows bool) bool {
 			return true
 		}
 	}
-	if strings.HasSuffix(lb, ".key") {
+	if strings.HasSuffix(lb, ".key") || sshHostKey.MatchString(lb) {
 		return true
 	}
 	// Certificates under a certs folder stay readable; other .pem files may hold private keys.

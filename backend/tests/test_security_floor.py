@@ -318,6 +318,34 @@ async def test_read_file_refuses_sensitive_paths(admin_client, client):
     assert err and floor.SENSITIVE_TEXT in err
 
 
+def test_sensitive_paths_windows_tricks_and_more_keys():
+    """SecPiet review v0.34.0: streams, trailing dots, shadow copies, admin shares, the PVE cluster database, SSH
+    host keys."""
+    yes = [r"C:\Users\x\AppData\Roaming\Mozilla\Firefox\Profiles\a\logins.json::$DATA", r"D:\NTDS\ntds.dit.",
+           r"C:\Windows\System32\config\SAM::$DATA", r"C:\Windows\System32\config\SAM. ",
+           r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Windows\System32\config\SAM",
+           r"\\localhost\C$\ProgramData\Stackpilot\agent\config.json", r"C:\ProgramData\Stackpilot\agent.\x.json",
+           "/var/lib/pve-cluster/config.db", "/etc/ssh/ssh_host_ed25519_key", "/etc/proxmox-backup/token.shadow"]
+    for p in yes:
+        assert floor.sensitive_path(p), p
+    for p in ("/etc/ssh/ssh_host_ed25519_key.pub", r"\\fileserver\share\report.docx", "/var/log/a:b.log"):
+        assert not floor.sensitive_path(p), p
+    assert floor.contains_sensitive(r"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Windows\System32\config")
+
+
+async def test_search_logs_refuses_sensitive_files(admin_client):
+    """SecPiet review v0.34.0: search_logs (a read, no approval) with source=files read /etc/shadow."""
+    from mmn.services import nodes
+    from mmn.services import servers as srv
+
+    for paths in (["/etc/shadow"], ["/etc"], ["/etc/sha*"], ["/root/.ss?/*"], ["/home/*/.ssh/id_rsa"],
+                  ["/var/lib/mcp-management-node/"], [r"C:\Users\x\AppData\*\logins.json"], ["/"]):
+        with pytest.raises(nodes.NodeError, match="sensitive"):
+            await srv.search_logs([], ".", source="files", paths=paths)
+    assert await srv.search_logs([], ".", source="files", paths=["/var/log/nginx/*.log", r"C:\inetpub\logs"]) == []
+    assert not floor.log_paths_sensitive(["/var/log", "/srv/app/logs/*.log"])
+
+
 # ------------------------------------------------------------------ F0.7 honeytokens
 async def test_honeytokens_lock_the_token(admin_client, client, monkeypatch):
     from sqlalchemy import delete, select

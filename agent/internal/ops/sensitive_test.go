@@ -114,3 +114,37 @@ func TestReadFileRefusesShadow(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestSensitiveWindowsTricks(t *testing.T) {
+	// SecPiet review v0.34.0: streams, trailing dots/spaces, shadow copies and admin shares.
+	yes := []string{`C:\Users\x\AppData\Roaming\Mozilla\Firefox\Profiles\a\logins.json::$DATA`,
+		`C:\Users\x\AppData\Roaming\Mozilla\Firefox\Profiles\a\logins.json:x`, `D:\NTDS\ntds.dit.`,
+		`D:\NTDS\ntds.dit . `, `C:\Windows\System32\config\SAM::$DATA`, `C:\Windows\System32\config\SAM.`,
+		`\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1\Windows\System32\config\SAM`,
+		`\\localhost\C$\ProgramData\Stackpilot\agent\config.json`,
+		`\\?\UNC\localhost\C$\Windows\System32\config\SYSTEM`, `C:\ProgramData\Stackpilot\agent.\config.json`,
+		`C:\certs\server.key::$DATA`}
+	for _, p := range yes {
+		if !sensitiveNorm(normPath(p, true), true) {
+			t.Errorf("%s should be sensitive", p)
+		}
+	}
+	for _, p := range []string{`C:\inetpub\logs\LogFiles\u_ex.log`, `\\fileserver\share\report.docx`,
+		`C:\Windows\System32\configuration\x.txt`} {
+		if sensitiveNorm(normPath(p, true), true) {
+			t.Errorf("%s should not be sensitive", p)
+		}
+	}
+}
+
+func TestSensitiveProxmoxAndSSHHostKeys(t *testing.T) {
+	for _, p := range []string{"/var/lib/pve-cluster/config.db", "/var/lib/pve-cluster/config.db-wal",
+		"/etc/ssh/ssh_host_ed25519_key", "/etc/ssh/ssh_host_rsa_key", "/etc/proxmox-backup/token.shadow"} {
+		if !sensitiveNorm(normPath(p, false), false) {
+			t.Errorf("%s should be sensitive", p)
+		}
+	}
+	if sensitiveNorm(normPath("/etc/ssh/ssh_host_ed25519_key.pub", false), false) {
+		t.Error("public host keys stay readable")
+	}
+}
