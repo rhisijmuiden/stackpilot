@@ -11,7 +11,7 @@ het alleen uit zolang de inhoud precies is wat er ondertekend is.
 | --- | --- |
 | **Geplande taken** met een eigen commando | Het soort taak, de doelen, het commando (Linux en Windows) en waar het draait |
 | **Deployments** | Repository, node, container, pad, branches, setup- en deploy-commando's, service en *automatisch deployen* |
-| **Runbooks** | Alle stappen |
+| **Runbooks** | Alle stappen, zoals ze geschreven zijn. Een beschermde stap die bij de start een waarde krijgt (`{{params.x}}`, de klant, het resultaat van een eerdere stap) vraagt toch elke keer om goedkeuring: die waarden zijn nooit ondertekend |
 | **Regels voor automatisch herstel** | Trigger, voorwaarden, het runbook, de parameters en de klant |
 
 Geplande taken van de ingebouwde soorten (updates, back-ups, controles) hebben geen eigen commando en hoeven niet

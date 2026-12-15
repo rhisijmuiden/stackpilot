@@ -150,6 +150,73 @@ async def test_runbook_signature_covers_what_runs(admin_client):
         await db.rollback()
 
 
+async def test_signed_runbook_does_not_sign_the_values_an_ai_fills_in(admin_client, client, with_floor):
+    """SecPiet review v0.34.0: a signed runbook skipped the floor for its steps, but the signature covers the step
+    templates, not the parameters the AI (or a stolen session) passes to run_runbook. A floor step whose arguments
+    come from placeholders must still ask a (signed) approval; literal steps stay unattended."""
+    from test_runbooks import _wait_run
+
+    from mmn.models import Runbook
+
+    c = admin_client
+    cust = (await c.post("/api/customers", json={"name": "Signed RB"})).json()
+    token, _ = await _token(c, "claude-signed-rb", ["read", "runbooks"])
+    await _init(client, token)
+    inner = [{"id": "x", "kind": "manual", "instructions": "hi"}]
+    templated = [{"id": "save", "kind": "tool", "tool": "save_runbook",
+                  "args": {"name": "{{params.name}}", "category": "other", "steps": inner}}]
+    literal = [{"id": "save", "kind": "tool", "tool": "save_runbook",
+                "args": {"name": "Literal child {{run.id}}", "category": "other", "steps": inner}}]
+    async with sessionmaker()() as db:
+        rb1 = Runbook(name="signed-templated", steps=templated, customer_id=cust["id"],
+                      params=[{"name": "name", "label": "Name", "required": True}])
+        rb2 = Runbook(name="signed-literal", steps=literal, customer_id=cust["id"], params=[])
+        db.add_all([rb1, rb2])
+        await db.flush()
+        floor.sign(rb1, "admin")
+        floor.sign(rb2, "admin")
+        await db.commit()
+
+    out, err = await _call(client, token, "run_runbook", {"runbook": "signed-templated", "reason": "t",
+                                                          "params": {"name": "Injected by the AI"}}, 31)
+    assert err is None, err
+    run = await _wait_run(c, out["run_id"], {"waiting_approval", "succeeded", "failed"})
+    assert run["status"] == "waiting_approval", run  # was: the save ran without any approval
+
+    out, err = await _call(client, token, "run_runbook", {"runbook": "signed-literal", "reason": "t"}, 32)
+    assert err is None, err
+    run = await _wait_run(c, out["run_id"], {"waiting_approval", "succeeded", "failed"})
+    assert run["status"] == "succeeded", run
+
+
+async def test_runbook_kicked_by_an_approved_call_is_not_approved_itself():
+    """SecPiet review v0.34.0: runbooks.kick() started the run in a task that copied the context of an approved
+    call, so every step saw gateway.approved_call (sign_approved signed what the steps saved, run_scheduled_task
+    and run_deployment skipped the signature check)."""
+    import asyncio
+
+    from mmn.services import runbooks
+
+    seen = []
+
+    async def fake_advance(run_id):
+        seen.append(gateway.approved_call.get())
+
+    orig = runbooks.advance
+    runbooks.advance = fake_advance
+    tok = gateway.approved_call.set("approval-1")
+    try:
+        runbooks.kick("run-1")
+    finally:
+        gateway.approved_call.reset(tok)
+        runbooks.advance = orig
+    for _ in range(50):
+        if seen:
+            break
+        await asyncio.sleep(0.01)
+    assert seen == [None]
+
+
 # ------------------------------------------------------------------ F0.3 OAuth
 async def _oauth_tokens(client, admin_client, client_id, redirect):
     verifier = secrets.token_urlsafe(48)

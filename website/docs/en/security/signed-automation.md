@@ -11,7 +11,7 @@ is exactly what was signed.
 | --- | --- |
 | **Scheduled tasks** with a custom command | The kind, the targets, the command (Linux and Windows) and where it runs |
 | **Deployments** | Repository, node, container, path, branches, setup and deploy commands, service and *auto deploy* |
-| **Runbooks** | All steps |
+| **Runbooks** | All steps, as written. A protected step that takes a value when the run starts (`{{params.x}}`, the customer, the result of an earlier step) still asks for an approval each time: those values were never signed |
 | **Automatic recovery rules** | Trigger, match, the runbook, its parameters and the customer |
 
 Scheduled tasks of the built-in kinds (updates, backups, checks) have no command of their own and need no signature.
