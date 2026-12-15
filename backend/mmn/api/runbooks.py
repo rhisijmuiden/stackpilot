@@ -129,14 +129,19 @@ class RunbookIn(BaseModel):
 
 
 async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: User) -> Runbook:
+    from mmn.services import floor
+
     try:
-        return await runbooks.save(db, rb, name=body.name, description=body.description, category=body.category,
-                                   customer_id=body.customer_id or None, enabled=body.enabled,
-                                   params=[p.model_dump() for p in body.params], steps=body.steps,
-                                   use_window=body.use_window, triggers=body.triggers, by=admin.username,
-                                   template=body.template)
+        rb = await runbooks.save(db, rb, name=body.name, description=body.description, category=body.category,
+                                 customer_id=body.customer_id or None, enabled=body.enabled,
+                                 params=[p.model_dump() for p in body.params], steps=body.steps,
+                                 use_window=body.use_window, triggers=body.triggers, by=admin.username,
+                                 template=body.template)
     except runbooks.RunbookError as e:
         raise _bad(e) from e
+    # Security phase 0: signed by the admin who saved it. TODO(DevPiet): phase 1 (B) adds the passkey step-up.
+    floor.sign(rb, admin.username)
+    return rb
 
 
 @router.post("", status_code=201)

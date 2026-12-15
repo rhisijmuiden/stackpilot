@@ -1132,6 +1132,10 @@ async def add_preset(db: AsyncSession, key: str, *, customer_id: str | None, lan
         rb = await runbooks.save(db, None, name=tpl["name"], description=tpl["description"], category=tpl["category"],
                                  customer_id=None, enabled=True, params=tpl["params"], steps=tpl["steps"],
                                  use_window=True, triggers=[], by=by, template=p["template"])
+        # Security phase 0: a built-in template added by an admin is signed by that admin.
+        from mmn.services import floor
+
+        floor.sign(rb, by)
     match = dict(p["match"])
     if services:
         match["services"] = services

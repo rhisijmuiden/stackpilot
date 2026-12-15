@@ -95,7 +95,8 @@ async def clean_customer_ids(db: AsyncSession, ids: list[str] | None) -> list[st
 class TokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     scopes: list[str] = Field(default_factory=lambda: ["read"])
-    expires_days: int | None = Field(default=90, ge=1, le=3650)
+    # Security phase 0: personal tokens live at most 30 days (no tokens without an expiry).
+    expires_days: int = Field(default=30, ge=1, le=30)
     customer_ids: list[str] | None = Field(default=None, max_length=500)
     tool_profile: dict | None = None
 
@@ -338,8 +339,15 @@ async def revoke_token(token_id: str, request: Request, db: AsyncSession = Depen
     return Response(status_code=204)
 
 
-async def resolve_token(db: AsyncSession, raw: str) -> ApiToken | None:
+async def resolve_token(db: AsyncSession, raw: str, ip: str | None = None) -> ApiToken | None:
     if not raw.startswith(TOKEN_PREFIX):
+        return None
+    from mmn.services import honeytokens
+
+    if await honeytokens.is_honey_token(db, raw):
+        # Security phase 0: the decoy token from the "Break-glass procedure" document. Nobody legitimate has it.
+        await honeytokens.honey_token_used(db, ip)
+        await db.commit()
         return None
     tok = (await db.execute(select(ApiToken).where(ApiToken.token_hash == hash_token(raw)))).scalar_one_or_none()
     now = datetime.now(UTC)

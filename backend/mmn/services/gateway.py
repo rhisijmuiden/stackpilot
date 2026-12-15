@@ -63,6 +63,8 @@ OPERATE_TOOLS = {
     "refresh_m365",
     # Phase 20: reading certificates, firewalls and VPN tunnels of a customer again.
     "refresh_netsec",
+    # Security phase 0: the AI's own emergency stop (exempt from every guard).
+    "emergency_stop",
 }
 
 # Phase 18: tools that use a secret from the password vault always need an admin's approval, whatever the
@@ -104,9 +106,12 @@ def register(spec: ToolSpec) -> None:
 
 
 def catalog() -> list[dict[str, Any]]:
+    from mmn.services import floor
+
     return [{"name": s.name, "risk": s.risk, "scope": s.scope, "description": s.description,
              "source": s.source or "stackpilot", "upstream_id": s.upstream_id, "customer_id": s.customer_id,
-             "all_customers": s.all_customers}
+             "all_customers": s.all_customers, "floor": floor.is_floor_tool(s.name),
+             "floor_conditional": s.name in floor.CONDITIONAL_FLOOR}
             for s in sorted(REGISTRY.values(), key=lambda s: (RISKS.index(s.risk), s.name))]
 
 
@@ -349,7 +354,11 @@ def clean_policy(scope: str, risks: dict[str, str], tools: dict[str, str], outsi
     r = {k: v for k, v in (risks or {}).items() if k in RISKS and v in allowed and v != "inherit"}
     if scope == "global":
         r = {**DEFAULT_RISKS, **r}
-    t = {k: v for k, v in (tools or {}).items() if valid_rule_key(k) and v in ACTIONS}
+    from mmn.services import floor
+
+    # Security phase 0: "allow" for a protected (floor) tool means nothing; it is dropped silently.
+    t = {k: v for k, v in (tools or {}).items() if valid_rule_key(k) and v in ACTIONS
+         and not (v == "allow" and floor.is_floor_tool(k))}
     ow_allowed = {"ignore", "approve", "block"} | (set() if scope == "global" else {"inherit"})
     ow = outside_window if outside_window in ow_allowed else ("approve" if scope == "global" else "inherit")
     if scope == "token":
@@ -430,11 +439,22 @@ def reason_text(r: dict[str, Any]) -> str:
         return "uses a secret from the password vault (always needs approval)"
     if c == "m365":
         return "changes a Microsoft 365 user (always needs approval)"
+    if c == "floor":
+        from mmn.services.floor import FLOOR_TEXT
+
+        return FLOOR_TEXT
+    if c == "kill_switch":
+        return "Emergency stop: all AI actions are stopped" + (f" by {p['by']}" if p.get("by") else "") + (
+            f": {p['note']}" if p.get("note") else "")
     return c or ""
 
 
 async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any], token_id: str | None,
-                 token_customers: frozenset[str] | None) -> Decision:
+                 token_customers: frozenset[str] | None, floor_signed: bool = False) -> Decision:
+    """``floor_signed``: the call is a step of a runbook (and rule) that a person signed with its current
+    content, so the hard floor does not ask again (policies still apply)."""
+    from mmn.services import floor
+
     cfg = await gateway_settings(db)
     spec = REGISTRY.get(tool)
     if spec is not None and spec.source == "hub":
@@ -444,6 +464,14 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
     else:
         envs = await customers_of(db, args, token_customers)
     d = Decision(action="allow", risk=risk, customers=[(e.id, e.name) for e in envs])
+    sec = await get_setting(db, "security")
+    if floor.kill_switch_active(sec):
+        # The kill switch stops everything, reads too. Only the exempt tools (emergency_stop, get_approval,
+        # get_guardrails, get_security_status) still answer; they never get here.
+        d.action = "paused"
+        d.reasons.append({"code": "kill_switch", "params": {"by": sec.get("kill_switch_by"),
+                                                            "note": sec.get("kill_switch_note") or ""}})
+        return d
     gpol = await get_policy(db, "global")
     tpol = await get_policy(db, "token", token_id) if token_id else None
     cpols = {}
@@ -505,6 +533,10 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
         results.append(("approve", {"code": "vault", "params": {"tool": tool}}))
     if tool in ALWAYS_APPROVE_M365:
         results.append(("approve", {"code": "m365", "params": {"tool": tool}}))
+    # Security phase 0: the hard floor comes after every policy layer. A policy can make a protected tool
+    # "block", never "allow".
+    if not floor_signed and (fr := await floor.floor_check(db, tool, risk, args)) is not None:
+        results.append(("approve", fr))
     d.action = _strictest(*(a for a, _ in results))
     if d.action != "allow":
         seen = set()

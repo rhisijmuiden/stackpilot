@@ -65,7 +65,8 @@ async def test_scopes_and_profiles_limit_the_tool_list(admin_client, client):
     assert ro.status_code == 200 and ro.json()["tool_profile"]["read_only"] is True
     tools = await _tools(client, full["token"])
     assert "list_guests" in tools and "run_command" not in tools and "guest_power" not in tools
-    assert all(t["annotations"]["readOnlyHint"] for t in tools.values())
+    # emergency_stop (security phase 0) is always there, whatever the profile.
+    assert all(t["annotations"]["readOnlyHint"] for n, t in tools.items() if n != "emergency_stop")
     # Back to every tool.
     r = await c.put(f"/api/tokens/{full['id']}/profile", json={"preset": "everything"})
     assert r.json()["tool_profile"] is None
@@ -191,6 +192,11 @@ async def test_oauth_cimd(admin_client, client, monkeypatch):
         return doc
 
     monkeypatch.setattr(oauth, "fetch_client_metadata", fake_fetch)
+
+    async def allow_host(db, client_id):  # security phase 0: CIMD hosts are allow-listed
+        return client_id.startswith("https://client.example.com/")
+
+    monkeypatch.setattr(oauth, "cimd_host_allowed", allow_host)
     q = {"client_id": url, "redirect_uri": "https://client.example.com/cb", "response_type": "code",
          "code_challenge": "x" * 43, "code_challenge_method": "S256", "state": "s1"}
     r = await client.get("/oauth/authorize", params=q, follow_redirects=False)

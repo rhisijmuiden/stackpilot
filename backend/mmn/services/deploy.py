@@ -386,9 +386,18 @@ bash -c {shlex.quote(inner)}
 
 # ------------------------------------------------------------------ running
 async def start_run(deployment_id: str, *, trigger: str = "manual", requested_by: str | None = None,
-                    source: str = "ui", run_setup: bool = False) -> DeploymentRun:
+                    source: str = "ui", run_setup: bool = False, require_signed: bool = True) -> DeploymentRun:
+    """``require_signed`` (security phase 0): automatic runs (webhook, poll) and unapproved AI calls only deploy
+    content a person signed. A person in the app, or an approved AI call, passes False."""
+    from mmn.services import floor
+    from mmn.services.settings_store import get_setting
+
     async with sessionmaker()() as db:
         d = await get_deployment(db, deployment_id)
+        if floor.kill_switch_active(await get_setting(db, "security")) and source != "ui":
+            raise NodeError("refused: the kill switch is on")
+        if require_signed and not floor.is_signed(d):
+            raise NodeError(f"deployment {d.name}: {floor.UNSIGNED_TEXT}")
         if not d.node_id:
             raise NodeError("the node of this deployment was removed; choose a container again")
         agent_hub.get(d.node_id)
@@ -605,6 +614,7 @@ async def _after_create(job_id: str, deployment_id: str, source: str, requested_
         return
     await asyncio.sleep(5)  # let the container's network come up
     try:
-        await start_run(deployment_id, trigger="create", requested_by=requested_by, source=source, run_setup=True)
+        await start_run(deployment_id, trigger="create", requested_by=requested_by, source=source, run_setup=True,
+                        require_signed=source != "mcp")
     except (NodeError, AgentError) as e:
         log.warning("first deployment of %s: %s", deployment_id, e)

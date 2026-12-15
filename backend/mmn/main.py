@@ -127,6 +127,15 @@ def create_app() -> FastAPI:
         from mmn.services import vault as vault_service
 
         vault_service.ensure_key()
+        try:
+            from mmn.db import sessionmaker
+            from mmn.services import honeytokens
+
+            async with sessionmaker()() as db:
+                if await honeytokens.ensure_decoys(db):
+                    await db.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("security decoys could not be created")
         if s.run_scheduler:
             from mmn.services import scheduler
 

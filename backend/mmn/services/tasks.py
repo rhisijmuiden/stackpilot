@@ -240,9 +240,35 @@ def guest_command_script(vmid: int, command: str) -> str:
 
 
 # ------------------------------------------------------------------ running
-async def run_task(task_id: str, *, trigger: str = "manual", requested_by: str | None = None) -> str:
+async def _signature_problem(db: AsyncSession, t: ScheduledTask, require_signed: bool) -> str | None:
+    """Security phase 0: a custom command only runs on its own when a person signed exactly this content, and
+    never while the kill switch is on."""
+    from mmn.services import floor
+
+    if t.kind != "custom_command":
+        return None
+    if floor.kill_switch_active(await get_setting(db, "security")):
+        return "refused: the kill switch is on"
+    if require_signed and not floor.is_signed(t):
+        return floor.UNSIGNED_TEXT
+    return None
+
+
+async def run_task(task_id: str, *, trigger: str = "manual", requested_by: str | None = None,
+                   require_signed: bool = True) -> str:
+    """``require_signed``: False when a person starts it in the app, or an approved AI call does."""
     async with sessionmaker()() as db:
         t = await get_task(db, task_id)
+        if (problem := await _signature_problem(db, t, require_signed)) is not None:
+            run = TaskRun(task_id=t.id, name=t.name, kind=t.kind, trigger=trigger, requested_by=requested_by,
+                          status="failed", results=[{"target": "task", "status": "failed", "error": problem}],
+                          finished_at=datetime.now(UTC))
+            db.add(run)
+            t.last_run_at, t.last_status = datetime.now(UTC), "failed"
+            await db.commit()
+            log.warning("scheduled task %s not run: %s", t.name, problem)
+            events.publish("task.run", {"run_id": run.id, "task_id": t.id, "done": True, "status": "failed"})
+            return run.id
         if t.kind == "template_sync":
             tg = TargetsIn(**(t.targets or {}))
             name, tid = t.name, t.id

@@ -22,6 +22,14 @@ os.environ.update({
     "MMN_INSECURE_COOKIES": "true",
     "MMN_LOG_LEVEL": "warning",
     "MMN_AGENT_DIST": str(DATA_DIR / "agent-dist"),
+    # Most tests call destructive tools directly with a permissive policy; the hard floor of security phase 0
+    # would turn those into approvals. Only honoured while pytest runs (see mmn/services/floor.py);
+    # tests/test_security_floor.py switches it back on.
+    "MMN_TEST_DISABLE_FLOOR": "1",
+    # Likewise the decoy vault item and document (honeytokens) would show up in other tests' lists.
+    "MMN_TEST_DISABLE_DECOYS": "1",
+    # And the per-token rate limits (a long test makes more calls with one token than an hour allows).
+    "MMN_TEST_DISABLE_LIMITS": "1",
 })
 
 

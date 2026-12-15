@@ -307,10 +307,19 @@ async def create_task(body: tasks.TaskIn, request: Request, db: AsyncSession = D
         t = await tasks.save_task(db, body, created_by=admin.username)
     except NodeError as e:
         raise _bad(e) from e
+    _sign(t, admin)
     await audit(db, "task.create", user=admin, target=t.name, ip=client_ip(request), kind=t.kind, cron=t.cron)
     await db.commit()
     await _reload()
     return tasks.task_out(t)
+
+
+def _sign(t, admin: User) -> None:
+    """Security phase 0: a task saved by a person in the app is signed with its content.
+    TODO(DevPiet): phase 1 (B) puts a passkey step-up in front of custom_command saves."""
+    from mmn.services import floor
+
+    floor.sign(t, admin.username)
 
 
 async def _reload() -> None:
@@ -341,6 +350,7 @@ async def update_task(task_id: str, body: tasks.TaskIn, request: Request, db: As
         t = await tasks.save_task(db, body, await tasks.get_task(db, task_id))
     except NodeError as e:
         raise _bad(e) from e
+    _sign(t, admin)
     await audit(db, "task.update", user=admin, target=t.name, ip=client_ip(request), kind=t.kind, cron=t.cron,
                 enabled=t.enabled)
     await db.commit()
@@ -368,7 +378,7 @@ async def run_task(task_id: str, request: Request, db: AsyncSession = Depends(ge
                    admin: User = Depends(require_admin)):
     try:
         t = await tasks.get_task(db, task_id)
-        run_id = await tasks.run_task(t.id, trigger="manual", requested_by=admin.username)
+        run_id = await tasks.run_task(t.id, trigger="manual", requested_by=admin.username, require_signed=False)
     except NodeError as e:
         raise _bad(e) from e
     await audit(db, "task.run", user=admin, target=t.name, ip=client_ip(request), run_id=run_id)

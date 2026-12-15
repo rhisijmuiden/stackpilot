@@ -23,6 +23,16 @@ from mmn.services.settings_store import get_setting
 router = APIRouter(tags=["deploy"])
 
 
+async def _signed(coro, by: str):
+    """Security phase 0: a deployment saved by a person in the app is signed with its content.
+    TODO(DevPiet): phase 1 (B) puts a passkey step-up in front of these saves."""
+    from mmn.services import floor
+
+    res = await coro
+    floor.sign(res[0] if isinstance(res, tuple) else res, by)
+    return res
+
+
 def _gh(e: Exception) -> HTTPException:
     return HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(e))
 
@@ -93,8 +103,8 @@ async def list_deployments(db: AsyncSession = Depends(get_db), _: User = Depends
 @router.post("/api/deployments", status_code=201)
 async def create(body: deploy.DeploymentIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
-    d = await run(db, request, admin, "deploy.save", body.name, deploy.save_deployment(db, body, user=admin.username),
-                  repo=body.repo)
+    d = await run(db, request, admin, "deploy.save", body.name,
+                  _signed(deploy.save_deployment(db, body, user=admin.username), admin.username), repo=body.repo)
     return deploy.deployment_out(d, await _base(db))
 
 
@@ -107,7 +117,8 @@ class WithContainerIn(BaseModel):
 async def create_with_container(body: WithContainerIn, request: Request, db: AsyncSession = Depends(get_db),
                                 admin: User = Depends(require_admin)):
     d, job = await run(db, request, admin, "deploy.create_container", body.deployment.name,
-                       deploy.create_with_container(db, body.deployment, body.container, requested_by=admin.username),
+                       _signed(deploy.create_with_container(db, body.deployment, body.container,
+                                                            requested_by=admin.username), admin.username),
                        repo=body.deployment.repo, node=body.container.node_id)
     return {"deployment": deploy.deployment_out(d, await _base(db)), "job": nodes.job_out(job, with_output=False)}
 
@@ -139,7 +150,8 @@ async def update(dep_id: str, body: deploy.DeploymentIn, request: Request, db: A
         d = await deploy.get_deployment(db, dep_id)
     except nodes.NodeError as e:
         raise _err(e) from e
-    d = await run(db, request, admin, "deploy.save", body.name, deploy.save_deployment(db, body, d), repo=body.repo)
+    d = await run(db, request, admin, "deploy.save", body.name, _signed(deploy.save_deployment(db, body, d),
+                                                                         admin.username), repo=body.repo)
     return deploy.deployment_out(d, await _base(db))
 
 
@@ -167,7 +179,7 @@ async def start(dep_id: str, body: RunIn, request: Request, db: AsyncSession = D
     except nodes.NodeError as e:
         raise _err(e) from e
     r = await run(db, request, admin, "deploy.run", d.name,
-                  deploy.start_run(d.id, requested_by=admin.username, run_setup=body.run_setup),
+                  deploy.start_run(d.id, requested_by=admin.username, run_setup=body.run_setup, require_signed=False),
                   branch=deploy.branch_of(d))
     return deploy.run_out(r)
 
