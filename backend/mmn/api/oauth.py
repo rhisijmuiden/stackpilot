@@ -7,6 +7,11 @@
 * Authorization code flow with PKCE (S256 only). The user approves on a consent page in the app,
   and chooses which scopes the AI client gets.
 * Access tokens are API tokens of kind "oauth"; refresh tokens rotate on every use.
+
+Security phase 0 (F0.3): access tokens live 15 minutes; a refresh token family lives 7 days without use and 30
+days at most. Using a refresh token that was already rotated revokes the whole family (it was stolen). Dynamic
+client registration only works while an admin opened the registration window; CIMD client ids only from
+allowed hosts (or while the window is open). Clients that are already registered keep working.
 """
 
 from __future__ import annotations
@@ -25,15 +30,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mmn.api.deps import client_ip, current_user
 from mmn.api.tokens import ADMIN_ONLY_SCOPES, SCOPES, TOKEN_PREFIX
 from mmn.db import get_db
-from mmn.models import ApiToken, OAuthClient, OAuthCode, Role, User
+from mmn.models import ApiToken, OAuthClient, OAuthCode, OAuthUsedRefresh, Role, User
 from mmn.security import hash_token, new_token
 from mmn.services.audit import audit
 from mmn.services.links import public_base_url
 
 router = APIRouter(tags=["oauth"])
 
-ACCESS_TTL = timedelta(hours=8)
-REFRESH_TTL = timedelta(days=90)
+ACCESS_TTL = timedelta(minutes=15)
+REFRESH_TTL = timedelta(days=7)  # idle: every rotation starts it again
+REFRESH_MAX = timedelta(days=30)  # absolute, from the start of the family
 CODE_TTL = timedelta(minutes=10)
 
 
@@ -103,8 +109,42 @@ def _valid_redirect(uri: str) -> bool:
     return bool(u.scheme) and u.scheme not in ("http", "javascript", "data", "file", "vbscript", "about")
 
 
+async def registration_open(db: AsyncSession) -> bool:
+    from mmn.services.settings_store import get_setting
+
+    until = (await get_setting(db, "security")).get("registration_open_until")
+    if not until:
+        return False
+    try:
+        when = datetime.fromisoformat(str(until))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when > datetime.now(UTC)
+
+
+async def cimd_host_allowed(db: AsyncSession, client_id: str) -> bool:
+    from mmn.services.settings_store import get_setting
+
+    host = (urlparse(client_id).hostname or "").lower().rstrip(".")
+    for allowed in (await get_setting(db, "security")).get("cimd_allowed_hosts") or []:
+        a = str(allowed).lower().strip().rstrip(".")
+        if a and (host == a or host.endswith("." + a)):
+            return True
+    return await registration_open(db)
+
+
 @router.post("/oauth/register", status_code=201, include_in_schema=False)
 async def register(body: RegisterIn, request: Request, db: AsyncSession = Depends(get_db)):
+    if not await registration_open(db):
+        await audit(db, "oauth.register", source="mcp", target=body.client_name, ip=client_ip(request), success=False,
+                    error="registration_closed")
+        await db.commit()
+        return JSONResponse({"error": "registration_closed",
+                             "error_description": "Client registration is closed. An admin opens it in Stackpilot "
+                                                  "(Settings, Security) for 10 minutes."}, status_code=403,
+                            headers={"Cache-Control": "no-store"})
     bad = [u for u in body.redirect_uris if not _valid_redirect(u)]
     if bad:
         return _err("invalid_redirect_uri", f"redirect URI not allowed: {bad[0]}")
@@ -195,6 +235,8 @@ async def get_client(db: AsyncSession, client_id: str) -> OAuthClient | None:
         return client
     if not _public_https_url(client_id) or len(client_id) > 512:
         return None
+    if client is None and not await cimd_host_allowed(db, client_id):
+        return None  # a new CIMD client from a host that is not allowed
     now = datetime.now(UTC)
     if client is not None and client.fetched_at and client.fetched_at > now - CIMD_REFRESH:
         return client
@@ -289,14 +331,23 @@ async def approve(body: ApproveIn, request: Request, db: AsyncSession = Depends(
 
 # ------------------------------------------------------------------ token
 def _issue(db: AsyncSession, user_id: str, client: OAuthClient, scopes: list[str],
-           customer_ids: list[str] | None = None, tool_profile: dict | None = None) -> dict:
+           customer_ids: list[str] | None = None, tool_profile: dict | None = None, *,
+           old: ApiToken | None = None) -> dict:
+    """A new access + refresh token. On a refresh (``old``) the family, its start and the lock state carry over."""
     access, refresh = TOKEN_PREFIX + new_token(32), "mmnr_" + new_token(32)
     now = datetime.now(UTC)
+    family = (old.refresh_family if old is not None else None) or new_token(16)[:32]
+    started = (old.family_started_at if old is not None else None) or now
+    refresh_expires = min(now + REFRESH_TTL, started + REFRESH_MAX)
     db.add(ApiToken(user_id=user_id, name=client.client_name, token_hash=hash_token(access), prefix=access[:12],
                     scopes=scopes, kind="oauth", oauth_client_id=client.client_id, customer_ids=customer_ids,
                     tool_profile=tool_profile,
                     expires_at=now + ACCESS_TTL, refresh_hash=hash_token(refresh),
-                    refresh_expires_at=now + REFRESH_TTL))
+                    refresh_expires_at=refresh_expires, refresh_family=family, family_started_at=started,
+                    unlocked_until=old.unlocked_until if old is not None else None,
+                    read_while_locked=bool(old.read_while_locked) if old is not None else False,
+                    locked_reason=old.locked_reason if old is not None else None,
+                    locked_at=old.locked_at if old is not None else None))
     return {"access_token": access, "token_type": "Bearer", "expires_in": int(ACCESS_TTL.total_seconds()),
             "refresh_token": refresh, "scope": " ".join(scopes)}
 
@@ -326,19 +377,51 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
         await db.commit()
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
     if grant_type == "refresh_token":
-        old = (await db.execute(select(ApiToken).where(ApiToken.refresh_hash == hash_token(refresh_token or ""))
-                                )).scalar_one_or_none()
-        if (old is None or old.revoked or old.oauth_client_id != client.client_id
-                or (old.refresh_expires_at and old.refresh_expires_at < datetime.now(UTC))
+        rhash = hash_token(refresh_token or "")
+        old = (await db.execute(select(ApiToken).where(ApiToken.refresh_hash == rhash))).scalar_one_or_none()
+        if old is None:
+            used = await db.get(OAuthUsedRefresh, rhash)
+            if used is not None:
+                await _refresh_reuse(db, used, request)
+                await db.commit()
+            return _err("invalid_grant", "refresh token is invalid")
+        now = datetime.now(UTC)
+        if (old.revoked or old.oauth_client_id != client.client_id
+                or (old.refresh_expires_at and old.refresh_expires_at < now)
+                or (old.family_started_at and old.family_started_at + REFRESH_MAX < now)
                 or not old.user.is_active):
             return _err("invalid_grant", "refresh token is invalid")
+        if not old.refresh_family:  # issued before v0.34.0: starts a family now
+            old.refresh_family, old.family_started_at = new_token(16)[:32], now
+        db.add(OAuthUsedRefresh(hash=rhash, family=old.refresh_family, used_at=now))
         old.revoked, old.refresh_hash = True, None
         result = _issue(db, old.user_id, client, list(old.scopes),
                         list(old.customer_ids) if old.customer_ids is not None else None,
-                        dict(old.tool_profile) if old.tool_profile else None)
+                        dict(old.tool_profile) if old.tool_profile else None, old=old)
         await db.commit()
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
     return _err("unsupported_grant_type", grant_type)
+
+
+async def _refresh_reuse(db: AsyncSession, used: OAuthUsedRefresh, request: Request) -> None:
+    """A rotated refresh token came back: someone kept a copy. Revoke the whole family and alert the admins."""
+    from sqlalchemy import update
+
+    from mmn.services import ai_notify
+
+    toks = []
+    if used.family:
+        toks = (await db.execute(select(ApiToken).where(ApiToken.refresh_family == used.family))).scalars().all()
+        await db.execute(update(ApiToken).where(ApiToken.refresh_family == used.family)
+                         .values(revoked=True, refresh_hash=None, locked_reason="refresh_reuse",
+                                 locked_at=datetime.now(UTC)))
+    name = toks[0].name if toks else "?"
+    await audit(db, "oauth.refresh_reuse", source="mcp", target=name, ip=client_ip(request), success=False,
+                family=used.family, revoked=len(toks))
+    await ai_notify.security_alert(db, f"AI connection revoked: {name}",
+                                   f"An old refresh token of the AI connection {name} was used again (from "
+                                   f"{client_ip(request) or '?'}). That means a copy of it exists somewhere else. "
+                                   "Stackpilot revoked the connection; connect the AI app again.")
 
 
 @router.post("/oauth/revoke", include_in_schema=False)
