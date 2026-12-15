@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from mmn.models import Setting
 from mmn.version import get_build_info
@@ -68,12 +70,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "timezone": "Europe/Amsterdam",  # time zone of scheduled tasks
     },
     "ai_gateway": {
-        # Kill switch: refuse every AI (MCP) call that is not read-only.
-        "paused": False,
-        "pause_reads": False,
-        "pause_note": "",
-        "paused_by": None,
-        "paused_at": None,
+        # v0.34.0: "pause all AI actions" is the kill switch (security.kill_switch); gateway.gateway_settings
+        # reports paused / pause_note / paused_by / paused_at from there. Nothing stores them here any more.
         # How long an MCP call that needs approval waits for a decision before it answers "pending".
         "approval_wait_seconds": 25,
         "approval_expiry_hours": 24,
@@ -123,6 +121,28 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "auto_diagnose": True,  # run the first diagnosis on the linked machines when a ticket comes in
         "auto_close_days": 7,  # resolved tickets close after this many days without a reply (0 = never)
         "welcome": "",  # optional text on the portal start page
+    },
+    "security": {
+        # Security phase 0 + 1 (v0.34.0, see docs/security/PHASE_0_1_CONTRACT.md). Some of these can only be made
+        # stricter from the app; the CLI on the server (``mmn security``) is the way back.
+        "passkeys_required_for_admins": True,  # admins without a passkey can only enroll one
+        "hardware_approvers_only": False,  # refuse synced passkeys (BE flag) as approvers
+        "admin_session_hours": 12,  # absolute session lifetime for admins
+        "unlock_default_hours": 4,  # how long an AI connection stays unlocked
+        "unlock_max_hours": 12,
+        "resume_delay_minutes": 10,  # cooling-off time before the kill switch goes off
+        "mcp_allowed_networks": [],  # CIDRs allowed to reach /mcp; empty = no network binding
+        "cimd_allowed_hosts": ["claude.ai", "claude.com"],  # CIMD client ids accepted without a registration window
+        "registration_open_until": None,  # ISO time: dynamic client registration is open until then
+        "limits": {"read_per_min": 120, "write_per_hour": 30, "vault_per_hour": 3, "rejects_per_hour": 2},
+        # The hard kill switch (phase 1). On = every AI call refused, reads too.
+        "kill_switch": False,
+        "kill_switch_by": None,
+        "kill_switch_at": None,
+        "kill_switch_note": "",
+        "kill_switch_resume_at": None,  # ISO time: goes off then, unless switched on again
+        "kill_switch_resume_by": None,  # the approver who signed the resume
+        "honey_token_hash": None,
     },
     "vault": {
         # Phase 18: the password vault (see services/vault.py).
@@ -230,8 +250,26 @@ def _defaults(key: str) -> dict[str, Any]:
     return value
 
 
+_ROWS = "mmn_settings_rows"
+
+
+def _keep(db: AsyncSession, row: Setting | None) -> None:
+    """Keep the row referenced until the transaction ends: the identity map holds rows weakly, so without this
+    every get_setting of the same key in one transaction (an MCP call reads "security" three times) is a query.
+    After a commit or rollback the next read goes to the database again (see _forget)."""
+    if row is not None:
+        db.info.setdefault(_ROWS, {})[row.key] = row
+
+
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _forget(session: Session) -> None:
+    session.info.pop(_ROWS, None)
+
+
 async def get_setting(db: AsyncSession, key: str) -> dict[str, Any]:
     row = await db.get(Setting, key)
+    _keep(db, row)
     value = _defaults(key)
     if row is not None:
         value.update(row.value or {})
@@ -246,8 +284,10 @@ async def set_setting(db: AsyncSession, key: str, value: dict[str, Any]) -> dict
         _rename_legacy(key, merged)
     merged.update(value)
     if row is None:
-        db.add(Setting(key=key, value=merged))
+        row = Setting(key=key, value=merged)
+        db.add(row)
     else:
         row.value = merged
     await db.flush()
+    _keep(db, row)
     return merged

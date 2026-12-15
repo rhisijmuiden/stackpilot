@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db
 from mmn.models import User
@@ -61,7 +61,12 @@ class ActionIn(BaseModel):
     user: str | None = Field(default=None, max_length=64)
 
 
-@router.post("/{wid}/actions")
+def _runs_code(p: object) -> bool:
+    """Workstation actions that run policy scripts or log a person off need an approver's passkey (review H4)."""
+    return isinstance(p, dict) and p.get("action") in ("logoff", "gpupdate")
+
+
+@router.post("/{wid}/actions", dependencies=[Depends(require_stepup("workstation.action", when=_runs_code))])
 async def run_action(wid: str, body: ActionIn, request: Request, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
     n = None

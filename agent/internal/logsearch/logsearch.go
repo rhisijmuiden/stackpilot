@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/rhisijmuiden/stackpilot/agent/internal/ops"
 )
 
 type Query struct {
@@ -70,6 +72,14 @@ func collect(paths []string, since time.Time, gz bool) ([]file, []string) {
 	seen := map[string]bool{}
 	add := func(p string, info fs.FileInfo) {
 		if seen[p] || !info.Mode().IsRegular() || (!since.IsZero() && info.ModTime().Before(since)) {
+			return
+		}
+		// Security phase 0 (F0.6): a log search never reads /etc/shadow, private keys, the Stackpilot data dir...
+		if ops.SensitivePath(p) {
+			if !seen[p] {
+				seen[p] = true
+				errs = append(errs, p+": "+ops.ErrSensitive.Error())
+			}
 			return
 		}
 		lower := strings.ToLower(p)

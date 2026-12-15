@@ -73,6 +73,19 @@ AI-acties.
 - **Native en licht.** Python 3.13 (FastAPI), PostgreSQL 17 en Nginx op Debian 13, Go-agents. Geen Docker.
 - **Engels en Nederlands**, licht en donker thema, in de RHIS-huisstijl.
 
+## Beveiliging
+
+Voor Stackpilot ziet een gekaapt AI-account er precies hetzelfde uit als jij. Daarom krijgt de AI nooit genoeg macht om
+zelf schade te doen: elke gevaarlijke actie (commando's, verwijderen, de wachtwoordkluis, firewallwijzigingen,
+automatisering die later draait, en meer) wacht op een goedkeuring die **jij ondertekent met een passkey**, bij
+voorkeur een hardwaresleutel zoals een YubiKey. De handtekening geldt voor die ene actie met precies die argumenten en
+wordt vlak voor het uitvoeren opnieuw gecontroleerd. Geen beleid, API, AI-tool of beheerderstoken kan die lijst
+versoepelen. AI-koppelingen staan **op slot** tot je ze met je passkey een paar uur ontgrendelt, en Stackpilot
+vergrendelt ze zelf bij lokaas, limieten of een hergebruikte inlog. De **noodstop** kan altijd aan (knop, link in de
+mail, de AI zelf, de server); uitzetten vraagt om je passkey en een bedenktijd. Buitengesloten? Herstelcodes, en
+`mmn-ctl security` als root op de server. Zie **[Beveiliging](https://rhisijmuiden.github.io/stackpilot/nl/security/)**
+op de helpsite.
+
 ## Functies
 
 | | |
@@ -230,6 +243,7 @@ zie **[installatie](docs/install.md)** (Engels).
 | – | **Alle GitHub-repositories automatisch in de bibliotheek**, later aan klanten koppelen en vanuit de bibliotheek uitrollen | ✅ Klaar (v0.31.0) |
 | – | **Navigatie 2.0**: een balk met zeven gebieden en een paneel met hun pagina's, "Actie nodig" in de bovenbalk, een kruimelpad, een menu per klant dat alleen toont wat is ingericht, en een compacte weergave | ✅ Klaar (v0.32.0) |
 | – | **MCP 2.0**: toolprofielen per AI-koppeling (alleen de onderdelen die hij nodig heeft, of alleen lezen), compacte toollijst, gidsen per onderdeel, prompts, lijsten in pagina's, outputschema's, `get_job`, MCP 2026-07-28 en OAuth CIMD | ✅ Klaar (v0.33.0) |
+| – | **Beveiliging tegen AI-agents**: passkeys, goedkeuringen ondertekend met een passkey, een harde ondergrens van beschermde acties, een noodstop die alleen een passkey (na bedenktijd) uitzet, AI-koppelingen vergrendeld tot ze ontgrendeld worden, honeytokens, limieten en netwerkbinding | ✅ Klaar (v0.34.0) |
 
 Wat elke release toevoegde: [releasegeschiedenis](docs/history.md) (Engels).
 

@@ -152,6 +152,12 @@ async def search_logs(targets: list[Node], pattern: str, *, since: str = "24 hou
     eventlog or files (text log files such as /var/log/nginx/*.log or IIS logs)."""
     if source not in ("auto", "journal", "eventlog", "files"):
         raise NodeError("source must be auto, journal, eventlog or files")
+    from mmn.services import floor
+
+    if paths and floor.log_paths_sensitive(paths):
+        # Security phase 0 (F0.6): reading text files is a read; the sensitive paths stay out (older agents do not
+        # check them themselves).
+        raise NodeError(floor.SENSITIVE_TEXT)
     lines = max(1, min(lines, 2000))
 
     async def call(n: Node) -> dict[str, Any]:

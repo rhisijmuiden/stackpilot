@@ -114,6 +114,15 @@ plugins:
             Connect your AI: Je AI koppelen
             Policies and approvals: Beleid en goedkeuringen
             MCP hub and tool catalog: MCP-hub en toolcatalogus
+            Security: Beveiliging
+            Security overview: Overzicht beveiliging
+            Passkeys and approvers: Passkeys en goedkeurders
+            Approving with your passkey: Goedkeuren met je passkey
+            Unlocking AI connections: AI-koppelingen ontgrendelen
+            Kill switch: Noodstop
+            Security settings: Beveiligingsinstellingen
+            Recovery when you're locked out: Herstel als je buitengesloten bent
+            Signed automation: Ondertekende automatisering
             Automation: Automatisering
             Nightly checks and morning summary: Nachtelijke checks en ochtendsamenvatting
             Runbooks: Runbooks
@@ -162,6 +171,15 @@ nav:
       - Connect your AI: ai/connect.md
       - Policies and approvals: ai/policies-approvals.md
       - MCP hub and tool catalog: ai/mcp-hub.md
+  - Security:
+      - Security overview: security/index.md
+      - Passkeys and approvers: security/passkeys.md
+      - Approving with your passkey: security/approving.md
+      - Unlocking AI connections: security/ai-connections.md
+      - Kill switch: security/kill-switch.md
+      - Security settings: security/settings.md
+      - Recovery when you're locked out: security/recovery.md
+      - Signed automation: security/signed-automation.md
   - Automation:
       - Nightly checks and morning summary: automation/morning-summary.md
       - Runbooks: automation/runbooks.md

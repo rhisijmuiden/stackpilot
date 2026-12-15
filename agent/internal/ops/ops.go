@@ -139,6 +139,9 @@ func ReadFile(path string, maxBytes int, tail bool) (map[string]any, error) {
 	if !strings.HasPrefix(path, "/") && runtime.GOOS != "windows" {
 		return nil, errors.New("path must be absolute")
 	}
+	if err := CheckPath(path); err != nil {
+		return nil, err
+	}
 	if maxBytes <= 0 {
 		maxBytes = 64 * 1024
 	}

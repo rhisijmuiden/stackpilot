@@ -25,6 +25,7 @@ approves. ``start_run`` is also the entry point for automatic recovery (phase 14
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import copy
 import json
 import logging
@@ -37,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mmn.db import sessionmaker
 from mmn.models import AiApproval, ApiToken, Environment, NodeJob, Runbook, RunbookRun
-from mmn.services import events, tenancy
+from mmn.services import events, floor, tenancy
 
 log = logging.getLogger("mmn.runbooks")
 
@@ -185,7 +186,7 @@ def runbook_out(rb: Runbook, customer_name: str | None = None) -> dict[str, Any]
             "params": rb.params or [], "steps": rb.steps or [], "use_window": rb.use_window,
             "triggers": rb.triggers or [], "version": rb.version, "template": rb.template,
             "created_at": rb.created_at, "created_by": rb.created_by, "updated_at": rb.updated_at,
-            "updated_by": rb.updated_by}
+            "updated_by": rb.updated_by, **floor.signature_out(rb)}
 
 
 async def find_runbook(db: AsyncSession, ref: str) -> Runbook:
@@ -348,13 +349,19 @@ _locks: dict[str, asyncio.Lock] = {}
 _tasks: set[asyncio.Task] = set()
 
 
+def signed_literally(step: dict[str, Any]) -> bool:
+    """A step whose arguments hold no placeholders except ``{{run.*}}``: what runs is exactly what was signed."""
+    return all(ref == "run" or ref.startswith("run.") for ref in _refs(step.get("args") or {}))
+
+
 def kick(run_id: str) -> None:
-    """Let a run go on (in the background)."""
+    """Let a run go on (in the background). The task starts with an empty context: it must not inherit
+    ``gateway.approved_call`` (or the principal) of an approved call that started the run."""
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return
-    task = loop.create_task(advance(run_id))
+    task = loop.create_task(advance(run_id), context=contextvars.Context())
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
@@ -614,10 +621,18 @@ async def _advance(run_id: str) -> None:  # noqa: C901 - one step machine, easie
                     continue
             # Placeholders (customer, nodes) decide which customer's policy applies; the run's own
             # customer always counts too.
+            # Security phase 0: a protected (floor) step only runs without approval when a person signed this
+            # runbook (and, for automatic recovery, the rule) with exactly the content that runs now.
+            from mmn.services import floor
+
+            # The signature covers the step as written; values filled in when the run starts (parameters, the
+            # customer, results of earlier steps, alert details) were never signed, so a step with such
+            # placeholders still asks (SecPiet review v0.34.0). Only {{run.id}} is made by Stackpilot itself.
             d = await gateway.decide(db, tool=tool, risk=risk,
                                      args={**args, **({"customer": run.customer_id} if run.customer_id
                                                       and spec.source != "hub" else {})},
-                                     token_id=run.token_id, token_customers=principal.customers)
+                                     token_id=run.token_id, token_customers=principal.customers,
+                                     floor_signed=signed_literally(sd) and await floor.run_signed(db, run))
             if d.action in ("paused", "block"):
                 st.update(status="failed", finished_at=now,
                           error=("blocked by policy: " if d.action == "block" else "refused: ")

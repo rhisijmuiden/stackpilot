@@ -412,7 +412,164 @@ STRINGS["nl"].update({
     "change.body_after_failed": "De werkzaamheden \"{title}\" voor {customer} konden niet worden afgerond zoals gepland. Waar nodig nemen wij contact met u op over een nieuw tijdstip.",
 })
 
+
+# Security phase 1: passkeys, the kill switch and its "This wasn't me" link.
+STRINGS["en"].update({
+    "approval.not_me": "This wasn't you? Stop all AI actions right away: {url}",
+    "security.recovery_used.title": "A recovery code was used",
+    "security.recovery_used.body": "{username} signed in with a password and a recovery code from {ip}. "
+    "{left} code(s) are left. Wasn't this you? Turn the kill switch on and reset the passkeys on the server "
+    "(mmn security reset-passkeys).",
+    "security.passkey_added.title": "A passkey was added",
+    "security.passkey_added.body": "{username} added the passkey \"{name}\". Wasn't this you? Turn the kill switch on.",
+    "security.approver_added.title": "An approver passkey was added",
+    "security.approver_added.body": "{username} added the approver passkey \"{name}\". It can approve AI actions, "
+    "sign automatic actions and turn the kill switch off. Wasn't this you? Turn the kill switch on.",
+    "security.passkey_removed.title": "A passkey was removed",
+    "security.passkey_removed.body": "{username} removed the passkey \"{name}\".",
+    "security.passkeys_reset.title": "Passkeys were reset on the server",
+    "security.passkeys_reset.body": "Every passkey and recovery code of {username} was deleted with the command line "
+    "on the server. {username} must enroll a new passkey.",
+    "security.killswitch.off_requested.title": "The kill switch goes off at {at}",
+    "security.killswitch.off_requested.body": "{by} confirmed with a passkey that AI actions may resume. "
+    "They resume at {at}. Wasn't this you? Turn the kill switch on again before then: that cancels it.",
+    "security.killswitch.off_done.title": "AI actions resumed",
+    "security.killswitch.off_done.body": "The kill switch went off after the cooling-off time (asked by {by}).",
+    "security.killswitch.on_link.title": "The kill switch was turned on from a mail link",
+    "security.killswitch.on_link.body": "Someone used the \"This wasn't me\" link of approval {ref} (from {ip}). "
+    "Every AI action is stopped.",
+    "security.killswitch.cli_on.title": "Kill switch turned on on the server",
+    "security.killswitch.cli_on.body": "The kill switch was turned on with the command line on the server.",
+    "security.killswitch.cli_off.title": "Kill switch turned off on the server",
+    "security.killswitch.cli_off.body": "The kill switch was turned off with the command line on the server, "
+    "without a cooling-off time.",
+    "security.ai_unlocked_cli.title": "AI connections unlocked on the server",
+    "security.ai_unlocked_cli.body": "Every AI connection was unlocked for {hours} hour(s) with the command line "
+    "on the server.",
+    "security.link.title": "Stop all AI actions?",
+    "security.link.body": "This turns the kill switch on: every AI connection is refused at once, and pending "
+    "approvals are cancelled. Only an admin with an approver passkey can turn it off again.",
+    "security.link.button": "Stop everything",
+    "security.link.done_title": "Everything is stopped",
+    "security.link.done_body": "The kill switch is on and the admins have been notified.",
+    "security.link.invalid_title": "Link not valid",
+    "security.link.invalid_body": "This link is not valid or has expired. Sign in to Stackpilot to stop AI actions.",
+})
+STRINGS["nl"].update({
+    "approval.not_me": "Was jij dit niet? Stop direct alle AI-acties: {url}",
+    "security.recovery_used.title": "Er is een herstelcode gebruikt",
+    "security.recovery_used.body": "{username} heeft zich aangemeld met wachtwoord en herstelcode vanaf {ip}. "
+    "Er zijn nog {left} code(s) over. Was jij dit niet? Zet de noodstop aan en reset de passkeys op de server "
+    "(mmn security reset-passkeys).",
+    "security.passkey_added.title": "Er is een passkey toegevoegd",
+    "security.passkey_added.body": "{username} heeft de passkey \"{name}\" toegevoegd. Was jij dit niet? Zet de "
+    "noodstop aan.",
+    "security.approver_added.title": "Er is een goedkeurder-passkey toegevoegd",
+    "security.approver_added.body": "{username} heeft de goedkeurder-passkey \"{name}\" toegevoegd. Daarmee kun je "
+    "AI-acties goedkeuren, automatische acties ondertekenen en de noodstop uitzetten. Was jij dit niet? Zet de "
+    "noodstop aan.",
+    "security.passkey_removed.title": "Er is een passkey verwijderd",
+    "security.passkey_removed.body": "{username} heeft de passkey \"{name}\" verwijderd.",
+    "security.passkeys_reset.title": "Passkeys zijn op de server gereset",
+    "security.passkeys_reset.body": "Alle passkeys en herstelcodes van {username} zijn via de opdrachtregel op de "
+    "server verwijderd. {username} moet een nieuwe passkey registreren.",
+    "security.killswitch.off_requested.title": "De noodstop gaat uit om {at}",
+    "security.killswitch.off_requested.body": "{by} heeft met een passkey bevestigd dat AI-acties weer mogen. "
+    "Ze gaan weer door om {at}. Was jij dit niet? Zet de noodstop daarvoor opnieuw aan: dan gaat het niet door.",
+    "security.killswitch.off_done.title": "AI-acties gaan weer door",
+    "security.killswitch.off_done.body": "De noodstop is na de bedenktijd uitgegaan (gevraagd door {by}).",
+    "security.killswitch.on_link.title": "De noodstop is aangezet via een maillink",
+    "security.killswitch.on_link.body": "Iemand heeft de link \"Dit was ik niet\" van goedkeuring {ref} gebruikt "
+    "(vanaf {ip}). Alle AI-acties zijn gestopt.",
+    "security.killswitch.cli_on.title": "Noodstop aangezet op de server",
+    "security.killswitch.cli_on.body": "De noodstop is via de opdrachtregel op de server aangezet.",
+    "security.killswitch.cli_off.title": "Noodstop uitgezet op de server",
+    "security.killswitch.cli_off.body": "De noodstop is via de opdrachtregel op de server uitgezet, zonder bedenktijd.",
+    "security.ai_unlocked_cli.title": "AI-verbindingen ontgrendeld op de server",
+    "security.ai_unlocked_cli.body": "Alle AI-verbindingen zijn via de opdrachtregel op de server {hours} uur "
+    "ontgrendeld.",
+    "security.link.title": "Alle AI-acties stoppen?",
+    "security.link.body": "Hiermee zet je de noodstop aan: elke AI-verbinding wordt direct geweigerd en openstaande "
+    "goedkeuringen vervallen. Alleen een beheerder met een goedkeurders-passkey kan hem weer uitzetten.",
+    "security.link.button": "Alles stoppen",
+    "security.link.done_title": "Alles is gestopt",
+    "security.link.done_body": "De noodstop staat aan en de beheerders zijn gewaarschuwd.",
+    "security.link.invalid_title": "Link niet geldig",
+    "security.link.invalid_body": "Deze link is niet geldig of verlopen. Meld je aan bij Stackpilot om AI-acties te stoppen.",
+})
+
+
+# Security alerts (mail + app), rendered per recipient language by ai_notify.security_alert.
+STRINGS["en"].update({
+    "security.mail.subject": "[{app}] Security: {title}",
+    "security.mail.button": "Open {app}",
+    "security.killswitch.on.title": "Emergency stop: all AI actions are stopped",
+    "security.killswitch.on.body": "The kill switch was switched on by {by}{note}. {rejected} pending approval(s) "
+    "were rejected. Resume in Stackpilot with your passkey once you know what happened.",
+    "security.token_locked.title": "AI connection locked: {name}",
+    "security.token_locked.body": "Stackpilot locked the AI connection {name}: {reason}.{detail} Check the audit log "
+    "before you unlock it.",
+    "security.refresh_reuse.title": "AI connection revoked: {name}",
+    "security.refresh_reuse.body": "An old refresh token of the AI connection {name} was used again (from {ip}). "
+    "That means a copy of it exists somewhere else. Stackpilot revoked the connection; connect the AI app again.",
+    "security.unlock_request.title": "{name} wants access",
+    "security.unlock_request.body": "The AI connection {name} is locked and tried to work. Unlock it in Stackpilot "
+    "with your passkey if this is you.",
+    "security.lock_reason.rate_limit": "too many calls",
+    "security.lock_reason.rejects": "too many of its requests were rejected",
+    "security.lock_reason.honeytoken": "it touched a decoy",
+    "security.lock_reason.manual": "locked by an admin",
+    "security.lock_reason.refresh_reuse": "an old refresh token was used again",
+    "security.detail.rejects": " {n} of its requests were rejected within an hour.",
+    "security.detail.honeytoken": " It touched a decoy ({what}) with {tool}: nobody legitimate does that.",
+    "security.detail.vault": " More than {n} vault uses in an hour.",
+    "security.detail.reads": " {n} calls above the read limit within 10 minutes.",
+    "security.detail.writes": " More than {n} changing calls in an hour.",
+})
+STRINGS["nl"].update({
+    "security.mail.subject": "[{app}] Beveiliging: {title}",
+    "security.mail.button": "Open {app}",
+    "security.killswitch.on.title": "Noodstop: alle AI-acties zijn gestopt",
+    "security.killswitch.on.body": "De noodstop is aangezet door {by}{note}. {rejected} openstaande goedkeuring(en) "
+    "zijn afgewezen. Hervat in Stackpilot met je passkey zodra je weet wat er gebeurd is.",
+    "security.token_locked.title": "AI-verbinding vergrendeld: {name}",
+    "security.token_locked.body": "Stackpilot heeft de AI-verbinding {name} vergrendeld: {reason}.{detail} Bekijk het "
+    "auditlog voordat je hem ontgrendelt.",
+    "security.refresh_reuse.title": "AI-verbinding ingetrokken: {name}",
+    "security.refresh_reuse.body": "Een oude vernieuwingstoken van de AI-verbinding {name} is opnieuw gebruikt (vanaf "
+    "{ip}). Er bestaat dus ergens anders een kopie van. Stackpilot heeft de verbinding ingetrokken; koppel de "
+    "AI-app opnieuw.",
+    "security.unlock_request.title": "{name} vraagt toegang",
+    "security.unlock_request.body": "De AI-verbinding {name} is vergrendeld en probeerde te werken. Ontgrendel hem in "
+    "Stackpilot met je passkey als jij dit bent.",
+    "security.lock_reason.rate_limit": "te veel aanroepen",
+    "security.lock_reason.rejects": "te veel van zijn verzoeken zijn afgewezen",
+    "security.lock_reason.honeytoken": "hij heeft een lokaas aangeraakt",
+    "security.lock_reason.manual": "vergrendeld door een beheerder",
+    "security.lock_reason.refresh_reuse": "een oude vernieuwingstoken is opnieuw gebruikt",
+    "security.detail.rejects": " {n} van zijn verzoeken zijn binnen een uur afgewezen.",
+    "security.detail.honeytoken": " Hij heeft een lokaas ({what}) aangeraakt met {tool}: niemand die te goeder trouw "
+    "is doet dat.",
+    "security.detail.vault": " Meer dan {n} keer de kluis gebruikt in een uur.",
+    "security.detail.reads": " {n} aanroepen boven de leeslimiet binnen 10 minuten.",
+    "security.detail.writes": " Meer dan {n} wijzigende aanroepen in een uur.",
+})
+
+
+class Tr:
+    """A text that is translated later, per recipient (a parameter of a security alert)."""
+
+    def __init__(self, key: str, **kwargs: object) -> None:
+        self.key, self.kwargs = key, kwargs
+
+    def render(self, lang: str) -> str:
+        return t(lang, self.key, **self.kwargs)
+
+    def __str__(self) -> str:
+        return self.render("en")
+
+
 def t(lang: str, key: str, **kwargs: object) -> str:
     table = STRINGS.get(lang) or STRINGS["en"]
     text = table.get(key) or STRINGS["en"].get(key) or key
-    return text.format(**kwargs)
+    return text.format(**{k: v.render(lang) if isinstance(v, Tr) else v for k, v in kwargs.items()})

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db
 from mmn.models import Node, User
@@ -108,7 +108,12 @@ class ApplyIn(BaseModel):
     confirm: str | None = None  # the node name, needed when dry_run is false
 
 
-@router.post("/api/network/{node_id}/apply")
+def _applies(p: object) -> bool:
+    """A dry run only shows the diff; applying changes the network of a node or cluster."""
+    return not isinstance(p, dict) or p.get("dry_run", True) is not True
+
+
+@router.post("/api/network/{node_id}/apply", dependencies=[Depends(require_stepup("network.apply", when=_applies))])
 async def apply(node_id: str, body: ApplyIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -140,7 +145,7 @@ class RestoreIn(BaseModel):
     confirm: str
 
 
-@router.post("/api/network/backups/{backup_id}/restore")
+@router.post("/api/network/backups/{backup_id}/restore", dependencies=[Depends(require_stepup("restore"))])
 async def restore_backup(backup_id: str, body: RestoreIn, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     from mmn.models import ConfigBackup
@@ -196,7 +201,7 @@ def _fw_target(t: FwTarget) -> str:
     return {"cluster": "cluster", "node": "node", "guest": f"guest {t.vmid}", "group": f"group {t.group}"}[t.level]
 
 
-@router.put("/api/firewall/{node_id}/options")
+@router.put("/api/firewall/{node_id}/options", dependencies=[Depends(require_stepup("firewall.change"))])
 async def firewall_options(node_id: str, body: FwOptionsIn, request: Request, db: AsyncSession = Depends(get_db),
                            admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -212,7 +217,7 @@ class RuleAddIn(FwTarget):
     rule: network.RuleIn
 
 
-@router.post("/api/firewall/{node_id}/rules", status_code=201)
+@router.post("/api/firewall/{node_id}/rules", status_code=201, dependencies=[Depends(require_stepup("firewall.change"))])
 async def add_rule(node_id: str, body: RuleAddIn, request: Request, db: AsyncSession = Depends(get_db),
                    admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -225,7 +230,7 @@ class RuleDeleteIn(FwTarget):
     pos: int = Field(ge=0, le=10000)
 
 
-@router.post("/api/firewall/{node_id}/rules/delete")
+@router.post("/api/firewall/{node_id}/rules/delete", dependencies=[Depends(require_stepup("firewall.change"))])
 async def delete_rule(node_id: str, body: RuleDeleteIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -313,7 +318,7 @@ class DesignApplyIn(BaseModel):
     confirm: str | None = None  # the zone id
 
 
-@router.post("/api/sdn/designs/{design_id}/apply")
+@router.post("/api/sdn/designs/{design_id}/apply", dependencies=[Depends(require_stepup("network.apply", when=_applies))])
 async def apply_design(design_id: str, body: DesignApplyIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     d = await read(sdn.get_design(db, design_id))

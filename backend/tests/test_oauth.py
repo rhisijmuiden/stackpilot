@@ -8,6 +8,20 @@ from urllib.parse import parse_qs, urlparse
 from test_mcp import HEADERS, _init, _rpc
 
 
+async def open_registration(minutes: int = 10) -> None:
+    """Security phase 0: dynamic client registration only works while an admin opened the window."""
+    from datetime import UTC, datetime, timedelta
+
+    from mmn.db import sessionmaker
+    from mmn.services.settings_store import get_setting, set_setting
+
+    async with sessionmaker()() as db:
+        sec = await get_setting(db, "security")
+        sec["registration_open_until"] = (datetime.now(UTC) + timedelta(minutes=minutes)).isoformat()
+        await set_setting(db, "security", sec)
+        await db.commit()
+
+
 async def test_oauth_flow_for_ai_clients(admin_client, client):
     # Discovery from the 401 of the MCP endpoint.
     r = await client.post("/mcp/", headers=HEADERS, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
@@ -19,6 +33,7 @@ async def test_oauth_flow_for_ai_clients(admin_client, client):
     assert asm["code_challenge_methods_supported"] == ["S256"]
 
     # Dynamic client registration.
+    await open_registration()
     r = await client.post("/oauth/register", json={"client_name": "Claude",
                                                    "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"]})
     assert r.status_code == 201, r.text

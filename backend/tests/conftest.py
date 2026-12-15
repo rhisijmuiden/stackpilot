@@ -22,6 +22,14 @@ os.environ.update({
     "MMN_INSECURE_COOKIES": "true",
     "MMN_LOG_LEVEL": "warning",
     "MMN_AGENT_DIST": str(DATA_DIR / "agent-dist"),
+    # Most tests call destructive tools directly with a permissive policy; the hard floor of security phase 0
+    # would turn those into approvals. Only honoured while pytest runs (see mmn/services/floor.py);
+    # tests/test_security_floor.py switches it back on.
+    "MMN_TEST_DISABLE_FLOOR": "1",
+    # Likewise the decoy vault item and document (honeytokens) would show up in other tests' lists.
+    "MMN_TEST_DISABLE_DECOYS": "1",
+    # And the per-token rate limits (a long test makes more calls with one token than an hour allows).
+    "MMN_TEST_DISABLE_LIMITS": "1",
 })
 
 
@@ -44,6 +52,10 @@ def database():
     # tests set their own policies (see test_gateway.py).
     _psql_db("INSERT INTO ai_policies (id, scope, scope_id, risks, tools, outside_window, paused, updated_at) "
              "VALUES ('testglobal', 'global', NULL, '{\"destructive\": \"allow\"}', '{}', 'ignore', false, now())")
+    # Security phase 1: most tests sign in as an admin with only a password. The passkey tests switch the
+    # enrollment requirement on themselves (see test_passkeys.py).
+    _psql_db("INSERT INTO settings (key, value, updated_at) "
+             "VALUES ('security', '{\"passkeys_required_for_admins\": false}', now())")
     yield
 
 
@@ -130,3 +142,15 @@ def smtp_server():
     ctrl.start()
     yield sink
     ctrl.stop()
+
+
+async def kill_switch_off() -> None:
+    """Switch the kill switch off at once, like ``mmn security kill-switch off`` on the server (the API only
+    schedules it after the cooling-off time), and resume automatic recovery, which the kill switch paused."""
+    from mmn.db import sessionmaker
+    from mmn.services import passkeys, remediation
+
+    async with sessionmaker()() as db:
+        await passkeys.switch_off(db)
+        await remediation.set_paused(db, False, by="tests")
+        await db.commit()

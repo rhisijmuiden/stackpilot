@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import current_user, require_admin
+from mmn.api.deps import current_user, require_admin, require_stepup
 from mmn.api.network import pve_node, read, run
 from mmn.db import get_db
 from mmn.models import User
@@ -42,7 +42,7 @@ async def update_ha(node_id: str, sid: str, body: cluster.HaResourceIn, request:
                      node=n.name, state=body.state, group=body.group)
 
 
-@router.delete("/api/cluster/{node_id}/ha/resources/{sid}")
+@router.delete("/api/cluster/{node_id}/ha/resources/{sid}", dependencies=[Depends(require_stepup("config.delete"))])
 async def remove_ha(node_id: str, sid: str, request: Request, db: AsyncSession = Depends(get_db),
                     admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -63,7 +63,7 @@ async def add_rule(node_id: str, body: cluster.HaRuleIn, request: Request, db: A
     return await run(db, request, admin, "ha.rule_add", body.id, cluster.create_ha_rule(n.id, body), node=n.name)
 
 
-@router.delete("/api/cluster/{node_id}/ha/{kind}/{ident}")
+@router.delete("/api/cluster/{node_id}/ha/{kind}/{ident}", dependencies=[Depends(require_stepup("config.delete"))])
 async def delete_group_rule(node_id: str, kind: Literal["groups", "rules"], ident: str, request: Request,
                             db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -87,7 +87,7 @@ async def add_replication(node_id: str, body: cluster.ReplicationIn, request: Re
                      cluster.create_replication(n.id, body), schedule=body.schedule)
 
 
-@router.delete("/api/cluster/{node_id}/replication/{job_id}")
+@router.delete("/api/cluster/{node_id}/replication/{job_id}", dependencies=[Depends(require_stepup("config.delete"))])
 async def delete_replication(node_id: str, job_id: str, request: Request, db: AsyncSession = Depends(get_db),
                              admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -123,7 +123,7 @@ async def update_backup_job(node_id: str, job_id: str, body: cluster.BackupJobIn
     return await run(db, request, admin, "backupjob.update", job_id, cluster.save_backup_job(n.id, body, job_id))
 
 
-@router.delete("/api/cluster/{node_id}/backup-jobs/{job_id}")
+@router.delete("/api/cluster/{node_id}/backup-jobs/{job_id}", dependencies=[Depends(require_stepup("config.delete"))])
 async def delete_backup_job(node_id: str, job_id: str, request: Request, db: AsyncSession = Depends(get_db),
                             admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -164,7 +164,7 @@ async def enable_storage(node_id: str, storage: str, body: EnableIn, request: Re
                      cluster.set_storage_enabled(n.id, storage, body.enabled))
 
 
-@router.delete("/api/cluster/{node_id}/storage/{storage}")
+@router.delete("/api/cluster/{node_id}/storage/{storage}", dependencies=[Depends(require_stepup("config.delete"))])
 async def remove_storage(node_id: str, storage: str, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)

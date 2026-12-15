@@ -7,9 +7,9 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, enforce_stepup, get_session, require_admin, require_stepup
 from mmn.db import get_db
-from mmn.models import AuditLog, User
+from mmn.models import AuditLog, User, UserSession
 from mmn.services.audit import audit
 from mmn.services.mail_settings import MailSettingsIn, get_mail_settings, send_test_mail, update_mail_settings
 from mmn.services.settings_store import get_setting, set_setting
@@ -40,9 +40,19 @@ async def get_general(db: AsyncSession = Depends(get_db), _: User = Depends(curr
 
 @router.put("/general")
 async def put_general(body: GeneralIn, request: Request, db: AsyncSession = Depends(get_db),
-                      admin: User = Depends(require_admin)):
+                      admin: User = Depends(require_admin), sess: UserSession | None = Depends(get_session)):
+    from mmn.services import floor
+
+    old = (await get_setting(db, "general")).get("base_url") or ""
+    if body.base_url is not None and body.base_url != old:
+        # Passkeys, approval mails and "This wasn't me" links are bound to this address: changing it needs an
+        # approver's passkey, and in strict mode it may not be empty (security review).
+        if not body.base_url and await floor.strict_mode(db):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="base_url_required")
+        await enforce_stepup(db, request, sess, "settings.base_url")
     value = await set_setting(db, "general", body.model_dump(exclude_none=True))
-    await audit(db, "settings.general", user=admin, ip=client_ip(request))
+    await audit(db, "settings.general", user=admin, ip=client_ip(request),
+                **({"base_url": body.base_url} if body.base_url is not None and body.base_url != old else {}))
     await db.commit()
     return value
 
@@ -76,7 +86,7 @@ async def get_mail(db: AsyncSession = Depends(get_db), _: User = Depends(require
     return await get_mail_settings(db)
 
 
-@router.put("/mail")
+@router.put("/mail", dependencies=[Depends(require_stepup("mail.settings"))])
 async def put_mail(body: MailSettingsIn, request: Request, db: AsyncSession = Depends(get_db),
                    admin: User = Depends(require_admin)):
     try:

@@ -9,7 +9,7 @@ import {
   CalendarRange, CloudCog, Copy, DatabaseBackup, DoorClosed, Eye, FileSearch, FolderGit2, Gauge, Globe, Hand, HardDrive,
   HeartPulse, HelpCircle, History, KeyRound, Laptop, Layers, Layers3, LayoutDashboard, LifeBuoy, ListTodo, LockKeyhole,
   Mail, Monitor, Network, Plug, Radar, Rocket, ScrollText, Server, ServerCog, Settings, ShieldCheck, ShieldHalf, Sun,
-  Sunrise, User as UserIcon, Users, Wallet, Waypoints, Wifi, Workflow, Wrench, Flame,
+  Sunrise, User as UserIcon, Users, Wallet, Waypoints, Wifi, Workflow, Wrench, Flame, Fingerprint,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -220,6 +220,7 @@ export function useNavModel(isAdmin: boolean, c: NavCounts) {
       id: "settings", label: t("nav.area.settings"), short: t("nav.short.settings"), icon: <Settings />, bottom: true, pages: [
         { to: "/admin/general", icon: <Settings />, label: t("nav.general"), admin: true },
         { to: "/admin/users", icon: <Users />, label: t("nav.users"), admin: true },
+        { to: "/admin/security", icon: <Fingerprint />, label: t("nav.security_settings"), admin: true },
         {
           to: "/integrations", icon: <Plug />, label: t("nav.section.integrations"), children: [
             { to: "/integrations", icon: <Plug />, label: t("nav.integrations_all") },

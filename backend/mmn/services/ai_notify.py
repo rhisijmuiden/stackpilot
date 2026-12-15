@@ -84,9 +84,16 @@ async def _mail(db: AsyncSession, cfg: dict[str, Any], n: Notice) -> None:
                 paras.append(t(lang, "approval.reason", reason=a.ai_reason))
             if a.reasons:
                 paras.append(t(lang, "approval.why", why="; ".join(reason_text(r) for r in a.reasons)))
+            muted = [t(lang, "approval.expires", expires=a.expires_at.strftime("%Y-%m-%d %H:%M"))]
+            if n.url:
+                # Security phase 1: "This wasn't me — stop everything" (a signed link, works without login).
+                from mmn.services.passkeys import killswitch_link_token
+
+                base = n.url.split("/ai/approvals", 1)[0]
+                muted.append(t(lang, "approval.not_me",
+                               url=f"{base}/api/security/kill-switch/link/{killswitch_link_token(a.id)}"))
             content = MailContent(subject=t(lang, "approval.subject", tool=a.tool, who=who), title=t(lang, "approval.title"),
-                                  paragraphs=paras,
-                                  muted=[t(lang, "approval.expires", expires=a.expires_at.strftime("%Y-%m-%d %H:%M"))],
+                                  paragraphs=paras, muted=muted,
                                   button_url=n.url, button_label=t(lang, "approval.button") if n.url else None)
         await send_mail(db, to, content, lang)
 
@@ -127,3 +134,65 @@ async def send_test(db: AsyncSession, channel: str) -> None:
         raise ValueError("unknown channel")
     cfg = await get_setting(db, "ai_gateway")
     await ch.send(db, cfg, Notice(approval=None, url=await approval_url(db, None), test=True))
+
+
+# ------------------------------------------------------------------ security alerts (security phase 0)
+async def security_alert(db: AsyncSession, key: str, link: str | None = None, **params: Any) -> None:
+    """Tell every admin right away that something security related happened (a locked AI connection, a reused
+    refresh token, a honeytoken, the kill switch): an app notification and a mail to every active admin with
+    an address, whatever the approval channels say. ``key`` names the texts ``security.<key>.title`` and
+    ``security.<key>.body`` in mmn/i18n.py; every admin gets the mail in their own language, the app notification
+    is in the app's default language. Never raises."""
+    try:
+        default = (await get_setting(db, "general")).get("default_language") or "en"
+        events.publish("security.alert", {"key": key, "title": t(default, f"security.{key}.title", **params),
+                                          "body": t(default, f"security.{key}.body", **params), "link": link})
+    except Exception:  # noqa: BLE001
+        log.exception("security alert event")
+    try:
+        from mmn.services.mailer import MailContent, send_mail
+
+        if not (await get_setting(db, "mail")).get("enabled"):
+            return
+        admins = (await db.execute(select(User).where(User.role == Role.admin, User.is_active.is_(True)))).scalars().all()
+        by_lang: dict[str, list[str]] = {}
+        for u in admins:
+            if u.email:
+                by_lang.setdefault(u.language if u.language in ("en", "nl") else "en", []).append(u.email)
+        if not by_lang:
+            return
+        if link is None:
+            from mmn.services.links import public_base_url
+
+            base = await public_base_url(db)
+            link = f"{base}/ai" if base else None
+        app = (await get_setting(db, "general"))["app_name"]
+        for lang, to in by_lang.items():
+            title = t(lang, f"security.{key}.title", **params)
+            await send_mail(db, to, MailContent(
+                subject=t(lang, "security.mail.subject", app=app, title=title), title=title,
+                paragraphs=[t(lang, f"security.{key}.body", **params)], muted=[], button_url=link,
+                button_label=t(lang, "security.mail.button", app=app) if link else None), lang)
+    except Exception:  # noqa: BLE001 - an alert must never break the caller
+        log.exception("security alert mail")
+
+
+_UNLOCK_ASKED: dict[str, float] = {}
+UNLOCK_NOTICE_SECONDS = 15 * 60
+
+
+async def unlock_request(db: AsyncSession, token_id: str, token_name: str) -> bool:
+    """A locked AI connection tried to work: ask the admins to unlock it (at most once per 15 minutes per
+    token). Returns whether a notice went out."""
+    import time
+
+    now = time.monotonic()
+    last = _UNLOCK_ASKED.get(token_id)
+    if last is not None and now - last < UNLOCK_NOTICE_SECONDS:
+        return False
+    _UNLOCK_ASKED[token_id] = now
+    from mmn.services.links import public_base_url
+
+    base = await public_base_url(db)
+    await security_alert(db, "unlock_request", f"{base}/ai" if base else None, name=token_name)
+    return True

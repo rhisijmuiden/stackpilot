@@ -407,3 +407,31 @@ async def test_change_origin(admin_client):
     assert plain["origin"] == "manual" and not plain["automatic"]
     r = await c.put(f"/api/changes/{plain['id']}", json={"origin": "issue", "origin_ref": "Melding schijf vol"})
     assert r.status_code == 200 and r.json()["origin"] == "issue"
+
+
+async def test_never_ask_needs_a_signed_task(admin_client, monkeypatch):
+    """Security phase 0: restarting nodes is behind the hard floor. "Never ask" (or a policy that allows it) only
+    works for a maintenance task a person signed with its current content; otherwise the run asks approval."""
+    from mmn.db import sessionmaker
+    from mmn.models import Environment, ScheduledTask
+    from mmn.services import floor
+
+    monkeypatch.delenv("MMN_TEST_DISABLE_FLOOR", raising=False)
+    c = admin_client
+    cust, _, _ = await _setup(c, "Getekend", lang="en")
+    tid = await _task(c, cust["id"], approval="never")
+    async with sessionmaker()() as db:
+        e = await db.get(Environment, cust["id"])
+        t = await db.get(ScheduledTask, tid)
+        assert floor.is_signed(t)  # saved by an admin in the app
+        assert await maintenance._needs_approval(db, e, "never", t) == ("allow", None)
+        # The global test policy allows destructive tools; with the signed task the floor does not ask again.
+        assert await maintenance._needs_approval(db, e, "policy", t) == ("allow", None)
+        assert await maintenance._needs_approval(db, e, "always", t) == ("approve", None)
+        # Changed afterwards (e.g. straight in the database, or by an unapproved path): not signed any more.
+        t.options = {**t.options, "reboot": "always"}
+        assert not floor.is_signed(t)
+        assert await maintenance._needs_approval(db, e, "never", t) == ("approve", None)
+        assert await maintenance._needs_approval(db, e, "policy", t) == ("approve", None)
+        assert await maintenance._needs_approval(db, e, "never", None) == ("approve", None)
+        await db.rollback()

@@ -70,8 +70,60 @@ class UserSession(Base):
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Phase 18: the password vault is unlocked for this session (password entered again) until then.
     vault_unlocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Security phase 1: signed in with a passkey; only allowed to enroll a passkey (admin without one, or after a
+    # recovery code); admins: the session ends then, whatever the sliding expiry says.
+    passkey_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    enrollment_only: Mapped[bool] = mapped_column(Boolean, default=False)
+    absolute_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(lazy="joined")
+
+
+class WebAuthnCredential(Base):
+    """A passkey of a user (security phase 1). ``is_approver``: may sign approvals and other dangerous actions."""
+
+    __tablename__ = "webauthn_credentials"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    credential_id: Mapped[str] = mapped_column(String(512), unique=True, index=True)  # base64url
+    public_key: Mapped[str] = mapped_column(Text)  # COSE key, base64url
+    sign_count: Mapped[int] = mapped_column(BigInteger, default=0)
+    transports: Mapped[list] = mapped_column(JsonType, default=list)
+    name: Mapped[str] = mapped_column(String(100))
+    is_approver: Mapped[bool] = mapped_column(Boolean, default=False)
+    backup_eligible: Mapped[bool] = mapped_column(Boolean, default=False)  # synced passkey (BE flag)
+    backed_up: Mapped[bool] = mapped_column(Boolean, default=False)
+    aaguid: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class RecoveryCode(Base):
+    __tablename__ = "recovery_codes"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(255))  # argon2
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WebAuthnChallenge(Base):
+    """A single-use WebAuthn challenge (5 min), and the single-use step-up tokens (purpose "stepup_token")."""
+
+    __tablename__ = "webauthn_challenges"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    purpose: Mapped[str] = mapped_column(String(32))
+    action_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    payload: Mapped[dict] = mapped_column(JsonType, default=dict)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class PasswordReset(Base):
@@ -110,8 +162,29 @@ class ApiToken(Base):
     customer_ids: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True, default=None)
     # Tool profile for MCP: {"areas": [...] or null, "read_only": bool, "preset": str}. None = every tool.
     tool_profile: Mapped[dict | None] = mapped_column(JsonType, nullable=True, default=None)
+    # Security phase 0 (v0.34.0): OAuth refresh token family (reuse of an old refresh token revokes the whole
+    # family), and the just-in-time lock of an AI connection.
+    refresh_family: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    family_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    unlocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    read_while_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    locked_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(lazy="joined")
+
+
+class OAuthUsedRefresh(Base):
+    """A refresh token that was already rotated. Seeing it again means it was stolen: the family is revoked
+    (except a retry by the same client within REFRESH_GRACE, see api/oauth.py)."""
+
+    __tablename__ = "oauth_used_refresh"
+
+    hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    family: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    client_id: Mapped[str | None] = mapped_column(String(512), nullable=True)  # CIMD ids are URLs (up to 512)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
 class OAuthClient(Base):
@@ -408,6 +481,10 @@ class ScheduledTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # Security phase 0: content hash a person signed (custom commands only run while it matches).
+    signed_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class TaskRun(Base):
@@ -539,6 +616,10 @@ class Deployment(Base):
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Security phase 0: content hash a person signed (automatic deploys only run while it matches).
+    signed_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class GithubAccount(Base):
@@ -770,6 +851,10 @@ class AiApproval(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Approved calls of the nightly checks that wait for the customer's maintenance window.
     run_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    # Security phase 1: the passkey signature that released this call (see services/signing.py).
+    action_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signature: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
+    signed_by_credential: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
 
 class McpUpstream(Base):
@@ -927,6 +1012,11 @@ class Runbook(Base):
     created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Security phase 0: content hash (steps) a person signed; protected steps only run without approval
+    # while it matches.
+    signed_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RunbookRun(Base):
@@ -997,6 +1087,10 @@ class RemediationRule(Base):
     created_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Security phase 0: content hash (runbook + match) a person signed.
+    signed_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class RemediationAttempt(Base):
@@ -1293,6 +1387,8 @@ class VaultItem(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    # Security phase 0: a decoy (honeytoken). Any AI access trips the alarm.
+    honeytoken: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
 
     customer: Mapped[Environment] = relationship(lazy="joined")
 

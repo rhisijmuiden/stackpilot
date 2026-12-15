@@ -48,7 +48,7 @@ from mmn.models import (
     Runbook,
     RunbookRun,
 )
-from mmn.services import agent_hub, events, tenancy
+from mmn.services import agent_hub, events, floor, tenancy
 from mmn.services.settings_store import get_setting, set_setting
 
 log = logging.getLogger("mmn.remediation")
@@ -283,7 +283,8 @@ def rule_out(r: RemediationRule, names: dict[str, str] | None = None,
             "runbook_name": (runbooks_ or {}).get(r.runbook_id or ""), "params": r.params or {}, "mode": r.mode,
             "delay_minutes": r.delay_minutes, "cooldown_minutes": r.cooldown_minutes,
             "max_attempts": r.max_attempts, "preset": r.preset, "created_at": r.created_at,
-            "created_by": r.created_by, "updated_at": r.updated_at, "updated_by": r.updated_by}
+            "created_by": r.created_by, "updated_at": r.updated_at, "updated_by": r.updated_by,
+            **floor.signature_out(r)}
 
 
 def attempt_out(a: RemediationAttempt, run: RunbookRun | None = None) -> dict[str, Any]:
@@ -1114,9 +1115,9 @@ def preset_list(lang: str) -> list[dict[str, Any]]:
 
 async def add_preset(db: AsyncSession, key: str, *, customer_id: str | None, lang: str, by: str | None,
                      services: list[str] | None = None, adapters: list[str] | None = None,
-                     local: bool | None = None) -> RemediationRule:
+                     local: bool | None = None, sign: bool = True) -> RemediationRule:
     """Create a recommended rule, and the runbook it uses from the built-in template when there is
-    none yet."""
+    none yet. ``sign``: the admin's step-up may sign them (an approver's in strict mode)."""
     from mmn.services import runbook_templates, runbooks
 
     p = next((x for x in PRESETS if x["key"] == key), None)
@@ -1132,6 +1133,11 @@ async def add_preset(db: AsyncSession, key: str, *, customer_id: str | None, lan
         rb = await runbooks.save(db, None, name=tpl["name"], description=tpl["description"], category=tpl["category"],
                                  customer_id=None, enabled=True, params=tpl["params"], steps=tpl["steps"],
                                  use_window=True, triggers=[], by=by, template=p["template"])
+        # Security phase 0: a built-in template added by an admin is signed by that admin.
+        if sign:
+            from mmn.services import floor
+
+            floor.sign(rb, by)
     match = dict(p["match"])
     if services:
         match["services"] = services

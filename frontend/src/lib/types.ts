@@ -629,6 +629,9 @@ export interface ScheduledTask {
   last_run_at: string | null;
   last_status: string | null;
   next_run_at: string | null;
+  signed?: boolean;
+  signed_by?: string | null;
+  signed_at?: string | null;
 }
 
 export interface TaskTarget {
@@ -1019,6 +1022,9 @@ export interface Deployment {
   created_by: string | null;
   created_at: string;
   runs?: DeploymentRun[];
+  signed?: boolean;
+  signed_by?: string | null;
+  signed_at?: string | null;
 }
 
 export interface DeploymentRun {

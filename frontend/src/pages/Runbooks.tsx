@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Segmented, Select, Switch, Textarea } from "@/components/ui/form";
+import { SignedBadge } from "@/components/security/SignedBadge";
 import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/misc";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { del, errorMessage, get, post, put } from "@/lib/api";
@@ -60,6 +61,9 @@ interface Runbook {
   template: string | null;
   updated_at: string;
   updated_by: string | null;
+  signed?: boolean;
+  signed_by?: string | null;
+  signed_at?: string | null;
   runs?: number;
   last_run_at?: string | null;
   active?: number;
@@ -198,6 +202,7 @@ export function RunbooksPage() {
                       <CategoryBadge c={rb.category} />
                       <Badge tone={rb.customer_id ? "info" : "neutral"}>{rb.customer_name ?? t("rb.all_customers")}</Badge>
                       {!rb.enabled && <Badge>{t("rb.disabled")}</Badge>}
+                      <SignedBadge s={rb} />
                     </div>
                     <h3 className="mt-2 text-[16px] font-bold">{rb.name}</h3>
                     {rb.description && <p className="mt-1 line-clamp-3 text-sm text-muted">{rb.description}</p>}

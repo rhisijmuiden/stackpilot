@@ -8,6 +8,7 @@ import "./i18n";
 import "./index.css";
 import { applyDensity, AuthProvider, localStorageGet } from "./lib/auth";
 import { CustomerProvider } from "./components/customers";
+import { StepUpProvider } from "./components/security/StepUpProvider";
 
 applyDensity(localStorageGet("mmn-density") || "compact");
 
@@ -24,7 +25,9 @@ createRoot(document.getElementById("root")!).render(
       <BrowserRouter basename={basename}>
         <AuthProvider>
           <CustomerProvider>
-            <App />
+            <StepUpProvider>
+              <App />
+            </StepUpProvider>
             <Toaster position="bottom-right" richColors closeButton />
           </CustomerProvider>
         </AuthProvider>

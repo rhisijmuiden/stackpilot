@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.config import get_settings
 from mmn.db import get_db
 from mmn.models import Node, NodeJob, PairingCode, User
@@ -215,7 +215,7 @@ async def list_pairing(db: AsyncSession = Depends(get_db), _: User = Depends(req
     return [nodes.pairing_out(p) for p in rows]
 
 
-@router.post("/api/pairing", status_code=201)
+@router.post("/api/pairing", status_code=201, dependencies=[Depends(require_stepup("pairing.create"))])
 async def create_pairing(body: PairingIn, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     try:
@@ -353,19 +353,19 @@ async def _job_action(db, request, admin, node_id: str, action: str, fn):
     return nodes.job_out(job)
 
 
-@router.post("/api/nodes/{node_id}/updates/apply", status_code=202)
+@router.post("/api/nodes/{node_id}/updates/apply", status_code=202, dependencies=[Depends(require_stepup("node.updates"))])
 async def apply_updates(node_id: str, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     return await _job_action(db, request, admin, node_id, "node.updates.apply", nodes.apply_updates)
 
 
-@router.post("/api/nodes/{node_id}/agent/update", status_code=202)
+@router.post("/api/nodes/{node_id}/agent/update", status_code=202, dependencies=[Depends(require_stepup("agent.update"))])
 async def update_agent(node_id: str, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     return await _job_action(db, request, admin, node_id, "node.agent.update", nodes.update_agent)
 
 
-@router.post("/api/nodes/{node_id}/reboot")
+@router.post("/api/nodes/{node_id}/reboot", dependencies=[Depends(require_stepup("node.reboot"))])
 async def reboot(node_id: str, body: ConfirmIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     n = await _node(db, node_id)
@@ -433,7 +433,11 @@ class OpIn(BaseModel):
     params: dict = Field(default_factory=dict)
 
 
-@router.post("/api/nodes/{node_id}/ops")
+def _is_exec(p: object) -> bool:
+    return isinstance(p, dict) and p.get("action") == "exec"
+
+
+@router.post("/api/nodes/{node_id}/ops", dependencies=[Depends(require_stepup("node.exec", when=_is_exec))])
 async def node_op(node_id: str, body: OpIn, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     n = await _node(db, node_id)

@@ -477,18 +477,27 @@ async def _window_state(db: AsyncSession, e: Environment) -> tuple[bool, datetim
     return True, end.astimezone(UTC)
 
 
-async def _needs_approval(db: AsyncSession, e: Environment, mode: str) -> tuple[str, str | None]:
-    """allow | approve | block, with the reason for block."""
-    from mmn.services import gateway
+async def _needs_approval(db: AsyncSession, e: Environment, mode: str,
+                          task: ScheduledTask | None = None) -> tuple[str, str | None]:
+    """allow | approve | block, with the reason for block.
 
-    if mode == "never":
-        return "allow", None
+    Security phase 0: restarting nodes is protected by the hard floor. A scheduled run goes ahead without asking
+    ("never", or "policy" when the policy allows it) only when a person signed this maintenance task with its
+    current content (``signed_hash``, like a custom command); otherwise it asks approval. Never while the kill
+    switch is on."""
+    from mmn.services import floor, gateway
+
+    if await floor.ai_stopped(db):
+        return "block", "the kill switch is on"
+    signed = task is not None and floor.is_signed(task)
     if mode == "always":
         return "approve", None
+    if mode == "never":
+        return ("allow" if signed else "approve"), None
     spec = gateway.REGISTRY.get("reboot_node")
     risk = spec.risk if spec else "destructive"
     d = await gateway.decide(db, tool="reboot_node", risk=risk, args={"customer": e.id}, token_id=None,
-                             token_customers=None)
+                             token_customers=None, floor_signed=signed)
     if d.action in ("block", "paused"):
         return "block", "; ".join(gateway.reason_text(r) for r in d.reasons) or d.action
     return ("approve" if d.action == "approve" else "allow"), None
@@ -824,7 +833,7 @@ async def _customer(run: Run, task: ScheduledTask, e: Environment, clusters: lis
             await run.add(e.id, "outside_window", "warning", window=e.maintenance_window)
             skip_all("outside the maintenance window")
             return {"state": "skipped", "stats": stats, "change_id": None, "silent": True}
-        decision, why = await _needs_approval(db, e, opts.approval) if scheduled else ("allow", None)
+        decision, why = await _needs_approval(db, e, opts.approval, task) if scheduled else ("allow", None)
     if decision == "block":
         await run.add(e.id, "blocked", "warning", reason=why or "")
         skip_all(why or "blocked by the policy")

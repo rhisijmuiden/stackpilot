@@ -31,6 +31,8 @@ import { UsersPage } from "@/pages/Users";
 import { CopyPage, LogSearchPage, ServersPage, SoftwarePage } from "@/pages/Servers";
 import { WorkstationDetailPage, WorkstationsPage } from "@/pages/Workstations";
 import { WorkPage } from "@/pages/Work";
+import { SecuritySettingsPage } from "@/pages/SecuritySettings";
+import { EnrollmentGate } from "@/components/security/EnrollmentGate";
 import { lazy, Suspense, type ReactNode } from "react";
 
 // Phase 4 pages are loaded on demand to keep the first load small.
@@ -84,7 +86,7 @@ export default function App() {
       <Route path="/console/guest/:node/:vmid" element={<RequireAuth admin><ConsolePage kind="guest" /></RequireAuth>} />
       <Route path="/console/node/:node" element={<RequireAuth admin><ConsolePage kind="node" /></RequireAuth>} />
       <Route path="/console/session/:sid" element={<RequireAuth admin><ConsolePage kind="session" /></RequireAuth>} />
-      <Route element={<RequireAuth><Layout /></RequireAuth>}>
+      <Route element={<RequireAuth><EnrollmentGate><Layout /></EnrollmentGate></RequireAuth>}>
         <Route index element={<CommandCenterPage />} />
         <Route path="dashboard" element={<Navigate to="/" replace />} />
         <Route path="account" element={<AccountPage />} />
@@ -167,6 +169,7 @@ export default function App() {
         <Route path="integrations" element={<L><IntegrationsPage /></L>} />
         <Route path="admin/portal" element={<RequireAuth admin><L><PortalSettingsPage /></L></RequireAuth>} />
         <Route path="admin/general" element={<RequireAuth admin><GeneralPage /></RequireAuth>} />
+        <Route path="admin/security" element={<RequireAuth admin><SecuritySettingsPage /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -216,15 +216,26 @@ async def test_kill_switch(admin_client, client):
     assert r.status_code == 200 and r.json()["paused"] is True
     try:
         assert (await c.get("/api/gateway/status")).json()["paused"] is True
+        sec = (await c.get("/api/security/status")).json()["kill_switch"]
+        assert sec["on"] is True and sec["note"] == "incident"  # pausing is the kill switch (one switch)
         _, err = await _call(client, token, "update_customer", {"customer": cust["name"], "sla": "z"})
-        assert err and "paused" in err and "incident" in err
-        data, err = await _call(client, token, "list_customers", {}, 11)
-        assert err is None  # reading still works
-        g, err = await _call(client, token, "get_guardrails", {}, 12)
+        assert err and "Emergency stop" in err and "incident" in err
+        _, err = await _call(client, token, "list_customers", {}, 11)
+        assert err and "Emergency stop" in err  # the kill switch stops reads too
+        g, err = await _call(client, token, "get_guardrails", {}, 12)  # exempt
         assert err is None and g["paused"] is True and g["tools"]["run_command"] == "destructive"
     finally:
+        # Security phase 1: resuming is the kill-switch-off flow (step-up + cooling-off time).
         r = await c.post("/api/gateway/resume")
-        assert r.json()["paused"] is False
+        assert r.status_code == 202 and r.json()["paused"] is True and r.json()["resume_at"]
+        from mmn.db import sessionmaker
+        from mmn.services import passkeys
+
+        async with sessionmaker()() as db:
+            assert await passkeys.resume_due(db, now=datetime.now().astimezone() + timedelta(hours=1))
+            await db.commit()
+        assert (await c.get("/api/gateway/status")).json()["paused"] is False
+        await c.post("/api/remediation/pause", json={"paused": False})  # the kill switch paused it
     data, err = await _call(client, token, "update_customer", {"customer": cust["name"], "sla": "z"}, 13)
     assert err is None and data.get("status") != "pending_approval"
 

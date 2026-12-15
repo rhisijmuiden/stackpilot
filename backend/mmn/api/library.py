@@ -11,10 +11,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import (
+    client_ip,
+    current_user,
+    enforce_stepup,
+    get_session,
+    require_admin,
+    require_stepup,
+    stepup_by_approver,
+)
 from mmn.api.proxmox import _err
 from mmn.db import get_db
-from mmn.models import ScheduledTask, TaskRun, User
+from mmn.models import ScheduledTask, TaskRun, User, UserSession
 from mmn.services import agent_hub, community, console, tasks, templates
 from mmn.services.agent_hub import AgentError
 from mmn.services.audit import audit
@@ -261,7 +269,7 @@ class InstallIn(BaseModel):
     rows: int = Field(default=34, ge=10, le=500)
 
 
-@router.post("/api/community/scripts/{slug}/install", status_code=202)
+@router.post("/api/community/scripts/{slug}/install", status_code=202, dependencies=[Depends(require_stepup("script.install"))])
 async def install_script(slug: str, body: InstallIn, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     from mmn.services import nodes
@@ -300,17 +308,33 @@ async def list_tasks(db: AsyncSession = Depends(get_db), _: User = Depends(curre
     return {"tasks": [tasks.task_out(t) for t in rows], "settings": await get_setting(db, "schedules")}
 
 
-@router.post("/api/tasks", status_code=201)
+def _signed_kind(p: object) -> bool:
+    """Saves that sign something that runs unattended need a passkey step-up (in strict mode)."""
+    return isinstance(p, dict) and p.get("kind") in ("custom_command", "pve_maintenance")
+
+
+@router.post("/api/tasks", status_code=201, dependencies=[Depends(require_stepup("task.save", when=_signed_kind))])
 async def create_task(body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:
         t = await tasks.save_task(db, body, created_by=admin.username)
     except NodeError as e:
         raise _bad(e) from e
+    await _sign(db, request, t, admin)
     await audit(db, "task.create", user=admin, target=t.name, ip=client_ip(request), kind=t.kind, cron=t.cron)
     await db.commit()
     await _reload()
     return tasks.task_out(t)
+
+
+async def _sign(db: AsyncSession, request: Request, t, admin: User) -> None:
+    """Security phase 0: a task saved by a person in the app is signed with its content. The kinds that run code
+    or restart machines unattended (custom_command, pve_maintenance) need a passkey step-up first; in strict mode
+    only an approver's step-up signs them (otherwise they stay "Not signed" and don't run unattended)."""
+    from mmn.services import floor
+
+    approver = stepup_by_approver(request) if _signed_kind({"kind": t.kind}) else True
+    await floor.sign_saved(db, t, admin.username, approver=approver)
 
 
 async def _reload() -> None:
@@ -334,13 +358,14 @@ async def get_task(task_id: str, db: AsyncSession = Depends(get_db), _: User = D
     return {**tasks.task_out(t), "targets_now": await tasks.resolve_targets(db, t.kind, t.targets, t.options)}
 
 
-@router.put("/api/tasks/{task_id}")
+@router.put("/api/tasks/{task_id}", dependencies=[Depends(require_stepup("task.save", when=_signed_kind))])
 async def update_task(task_id: str, body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:
         t = await tasks.save_task(db, body, await tasks.get_task(db, task_id))
     except NodeError as e:
         raise _bad(e) from e
+    await _sign(db, request, t, admin)
     await audit(db, "task.update", user=admin, target=t.name, ip=client_ip(request), kind=t.kind, cron=t.cron,
                 enabled=t.enabled)
     await db.commit()
@@ -365,10 +390,16 @@ async def delete_task(task_id: str, request: Request, db: AsyncSession = Depends
 
 @router.post("/api/tasks/{task_id}/run", status_code=202)
 async def run_task(task_id: str, request: Request, db: AsyncSession = Depends(get_db),
-                   admin: User = Depends(require_admin)):
+                   admin: User = Depends(require_admin), sess: UserSession | None = Depends(get_session)):
     try:
         t = await tasks.get_task(db, task_id)
-        run_id = await tasks.run_task(t.id, trigger="manual", requested_by=admin.username)
+    except NodeError as e:
+        raise _bad(e) from e
+    if _signed_kind({"kind": t.kind}):
+        # Run now of a task that runs commands or restarts machines: an approver's passkey (security review H4).
+        await enforce_stepup(db, request, sess, "task.run")
+    try:
+        run_id = await tasks.run_task(t.id, trigger="manual", requested_by=admin.username, require_signed=False)
     except NodeError as e:
         raise _bad(e) from e
     await audit(db, "task.run", user=admin, target=t.name, ip=client_ip(request), run_id=run_id)

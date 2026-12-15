@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Segmented, Select, Switch, Textarea } from "@/components/ui/form";
+import { SignedBadge } from "@/components/security/SignedBadge";
 import { Alert, Badge, EmptyState, PageHeader, Spinner, Stat } from "@/components/ui/misc";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { del, errorMessage, get, post, put } from "@/lib/api";
@@ -73,6 +74,9 @@ interface Rule {
   preset: string | null;
   updated_at: string;
   updated_by: string | null;
+  signed?: boolean;
+  signed_by?: string | null;
+  signed_at?: string | null;
   stats?: { attempts: number; succeeded: number; failed: number; last_at: string | null };
 }
 interface Attempt {
@@ -298,6 +302,7 @@ function Rules({ admin, status }: { admin: boolean; status: Status }) {
                     <Badge tone={r.mode === "auto" ? "online" : r.mode === "approve" ? "accent" : "neutral"}>{t(`rem.mode.${r.mode}`)}</Badge>
                     <Badge tone="neutral">{r.customer_name ?? t("rem.all_customers")}</Badge>
                     {!r.enabled && <Badge tone="warning">{t("rem.off")}</Badge>}
+                    <SignedBadge s={r} />
                   </div>
                   <div className="mt-1 text-sm text-muted">
                     {t(`rem.when_${r.trigger}`, { what: ruleSummary(r, t) })}{r.match.machine ? ` · ${t("rem.on_machines", { pattern: r.match.machine })}` : ""}

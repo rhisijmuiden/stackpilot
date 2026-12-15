@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import hmac
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +17,7 @@ from mmn.api.deps import (
     get_session,
     user_by_username,
 )
-from mmn.api.ratelimit import forgot_limiter, login_limiter
+from mmn.api.ratelimit import RateLimiter, forgot_limiter, login_limiter
 from mmn.api.schemas import (
     ChangePasswordIn,
     ForgotIn,
@@ -30,12 +32,16 @@ from mmn.db import get_db
 from mmn.i18n import t
 from mmn.models import PasswordReset, Role, User, UserSession
 from mmn.security import hash_password, hash_token, needs_rehash, new_token, verify_password
+from mmn.services import passkeys
 from mmn.services.audit import audit
 from mmn.services.links import public_base_url
 from mmn.services.mailer import MailContent, try_send_mail
 from mmn.services.settings_store import get_setting
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+# Passkey sign-in attempts per IP (failed ones count; a success resets it).
+passkey_limiter = RateLimiter(limit=30, window_seconds=15 * 60)
 
 # Used to keep login timing equal for unknown users.
 _DUMMY_HASH = hash_password("not-a-real-password-just-timing")
@@ -70,13 +76,23 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path=path)
 
 
-async def start_session(db: AsyncSession, request: Request, response: Response, user: User, remember: bool):
+async def start_session(db: AsyncSession, request: Request, response: Response, user: User, remember: bool, *,
+                        passkey_verified: bool = False, enrollment_only: bool = False):
     s = get_settings()
     token = new_token()
+    now = datetime.now(UTC)
+    absolute = None
+    if user.role == Role.admin:
+        # Admins: no "remember me", and the session ends after a fixed time (security phase 1).
+        remember = False
+        hours = int((await get_setting(db, "security")).get("admin_session_hours") or 12)
+        absolute = now + timedelta(hours=max(1, min(hours, 24)))
     lifetime = timedelta(days=s.remember_days) if remember else timedelta(hours=s.session_hours)
+    expires = now + lifetime if absolute is None else min(now + lifetime, absolute)
     db.add(UserSession(
-        id=hash_token(token), user_id=user.id, expires_at=datetime.now(UTC) + lifetime, remember=remember,
+        id=hash_token(token), user_id=user.id, expires_at=expires, remember=remember,
         ip=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:255],
+        passkey_verified=passkey_verified, enrollment_only=enrollment_only, absolute_expires_at=absolute,
     ))
     user.last_login_at = datetime.now(UTC)
     set_session_cookies(response, request, token, int(lifetime.total_seconds()) if remember else None)
@@ -113,8 +129,14 @@ async def setup(body: SetupIn, request: Request, response: Response, db: AsyncSe
     return user
 
 
-@router.post("/login", response_model=UserOut)
-async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+def _passkey_error(e: passkeys.PasskeyError) -> HTTPException:
+    return HTTPException(e.status, detail=e.code)
+
+
+@router.post("/login")
+async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)) -> Any:
+    """Password sign-in. A user with a passkey gets ``{"mfa_required": true, challenge_id, options}`` and no session
+    yet: the second step is ``/login/passkey``."""
     ip = client_ip(request) or "?"
     key = f"{ip}:{body.username.lower()}"
     if not login_limiter.hit(key):
@@ -129,10 +151,116 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     login_limiter.reset(key)
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(body.password)
+    if await passkeys.has_passkey(db, user.id):
+        try:
+            out = await passkeys.assertion_options(db, request, purpose="login_mfa", user=user,
+                                                   payload={"remember": body.remember})
+        except passkeys.PasskeyError as e:
+            raise _passkey_error(e) from e
+        await audit(db, "auth.login.password", user=user, ip=ip)
+        await db.commit()
+        return {"mfa_required": True, **out}
     await start_session(db, request, response, user, body.remember)
     await audit(db, "auth.login", user=user, ip=ip)
     await db.commit()
-    return user
+    return UserOut.model_validate(user)
+
+
+class PasskeyLoginIn(BaseModel):
+    challenge_id: str = Field(max_length=64)
+    credential: dict[str, Any]
+    remember: bool = False
+
+
+@router.post("/login/passkey")
+async def login_passkey(body: PasskeyLoginIn, request: Request, response: Response,
+                        db: AsyncSession = Depends(get_db)) -> Any:
+    """Second step after the password: the passkey of that user."""
+    ip = client_ip(request) or "?"
+    if not passkey_limiter.hit(ip):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_attempts")
+    try:
+        cred, row = await passkeys.verify_assertion(db, challenge_id=body.challenge_id, credential=body.credential,
+                                                    purpose="login_mfa")
+    except passkeys.PasskeyError as e:
+        await audit(db, "auth.login.passkey", source="ui", ip=ip, success=False, error=e.code)
+        await db.commit()
+        raise _passkey_error(e) from e
+    passkey_limiter.reset(ip)
+    user = cred.user
+    await start_session(db, request, response, user, bool(row.payload.get("remember")), passkey_verified=True)
+    await audit(db, "auth.login", user=user, ip=ip, method="password+passkey", passkey=cred.name)
+    await db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/passkey/options")
+async def passkey_options(request: Request, db: AsyncSession = Depends(get_db)):
+    """Passwordless sign-in with a discoverable passkey."""
+    ip = client_ip(request) or "?"
+    if not passkey_limiter.hit(f"{ip}:options"):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_attempts")
+    try:
+        out = await passkeys.assertion_options(db, request, purpose="login")
+    except passkeys.PasskeyError as e:
+        raise _passkey_error(e) from e
+    await db.commit()
+    return out
+
+
+@router.post("/passkey/login")
+async def passkey_login(body: PasskeyLoginIn, request: Request, response: Response,
+                        db: AsyncSession = Depends(get_db)) -> Any:
+    ip = client_ip(request) or "?"
+    if not passkey_limiter.hit(ip):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_attempts")
+    try:
+        cred, _ = await passkeys.verify_assertion(db, challenge_id=body.challenge_id, credential=body.credential,
+                                                  purpose="login")
+    except passkeys.PasskeyError as e:
+        await audit(db, "auth.login.passkey", source="ui", ip=ip, success=False, error=e.code)
+        await db.commit()
+        raise _passkey_error(e) from e
+    passkey_limiter.reset(ip)
+    user = cred.user
+    await start_session(db, request, response, user, body.remember, passkey_verified=True)
+    await audit(db, "auth.login", user=user, ip=ip, method="passkey", passkey=cred.name)
+    await db.commit()
+    return UserOut.model_validate(user)
+
+
+class RecoveryLoginIn(BaseModel):
+    username: str = Field(max_length=64)
+    password: str = Field(max_length=256)
+    code: str = Field(max_length=32)
+
+
+@router.post("/login/recovery")
+async def login_recovery(body: RecoveryLoginIn, request: Request, response: Response,
+                         db: AsyncSession = Depends(get_db)) -> Any:
+    """Password + a recovery code: a session that may only enroll a new passkey."""
+    ip = client_ip(request) or "?"
+    key = f"{ip}:{body.username.lower()}"
+    if not login_limiter.hit(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="too_many_attempts")
+    user = await user_by_username(db, body.username)
+    if user is None:
+        verify_password(_DUMMY_HASH, body.password)
+    if user is None or not user.is_active or not verify_password(user.password_hash, body.password):
+        await audit(db, "auth.login.recovery", source="ui", target=body.username[:64], ip=ip, success=False)
+        await db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="invalid_credentials")
+    if not await passkeys.use_recovery_code(db, user.id, body.code):
+        await audit(db, "auth.login.recovery", user=user, ip=ip, success=False, error="invalid_recovery_code")
+        await db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="invalid_recovery_code")
+    login_limiter.reset(key)
+    await start_session(db, request, response, user, False, enrollment_only=True)
+    left = await passkeys.recovery_codes_left(db, user.id)
+    await audit(db, "auth.login.recovery", user=user, ip=ip, codes_left=left)
+    await passkeys.alert(db, "recovery_used", username=user.username, ip=ip, left=left)
+    await db.commit()
+    return UserOut.model_validate(user)
 
 
 @router.post("/logout", status_code=204)

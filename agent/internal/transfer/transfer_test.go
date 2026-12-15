@@ -63,3 +63,38 @@ func TestUnpackRefusesTraversal(t *testing.T) {
 		t.Fatal("traversal accepted")
 	}
 }
+
+func TestPackSkipsSensitiveFiles(t *testing.T) {
+	src := t.TempDir()
+	site := filepath.Join(src, "site")
+	if err := os.MkdirAll(filepath.Join(site, ".ssh"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"index.html": "hi", "tls.key": "PRIVATE", "id_rsa": "PRIVATE"} {
+		if err := os.WriteFile(filepath.Join(site, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var buf bytes.Buffer
+	if _, err := Pack(context.Background(), &buf, []string{site}, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	dst := t.TempDir()
+	if _, err := Unpack(context.Background(), &buf, dst, false, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "site", "index.html")); err != nil {
+		t.Fatal("ordinary files are copied")
+	}
+	for _, name := range []string{"tls.key", "id_rsa"} {
+		if _, err := os.Stat(filepath.Join(dst, "site", name)); err == nil {
+			t.Fatalf("%s must not be copied", name)
+		}
+	}
+	if _, err := Pack(context.Background(), &buf, []string{"/etc"}, func(string) {}); err == nil {
+		t.Fatal("copying /etc must be refused")
+	}
+	if _, err := Unpack(context.Background(), &buf, "/root/.ssh", true, func(string) {}); err == nil {
+		t.Fatal("restoring into /root/.ssh must be refused")
+	}
+}

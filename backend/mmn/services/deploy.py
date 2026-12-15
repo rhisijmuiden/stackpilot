@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mmn.db import sessionmaker
 from mmn.models import Deployment, DeploymentRun, Node, NodeJob
 from mmn.security import decrypt_secret, encrypt_secret
-from mmn.services import agent_hub, events, github_library, guests, nodes
+from mmn.services import agent_hub, events, floor, github_library, guests, nodes
 from mmn.services.agent_hub import AgentError
 from mmn.services.github_library import GitHubError
 from mmn.services.nodes import NodeError
@@ -208,7 +208,7 @@ def deployment_out(d: Deployment, base_url: str = "") -> dict[str, Any]:
             "rollback": d.rollback, "mail_to": d.mail_to or [], "last_sha": d.last_sha, "last_status": d.last_status,
             "last_run_at": d.last_run_at.isoformat() if d.last_run_at else None,
             "webhook_url": f"{base_url.rstrip('/')}/api/hooks/github/{d.id}" if base_url else f"/api/hooks/github/{d.id}",
-            "created_by": d.created_by, "created_at": d.created_at.isoformat()}
+            "created_by": d.created_by, "created_at": d.created_at.isoformat(), **floor.signature_out(d)}
 
 
 def run_out(r: DeploymentRun) -> dict[str, Any]:
@@ -386,9 +386,18 @@ bash -c {shlex.quote(inner)}
 
 # ------------------------------------------------------------------ running
 async def start_run(deployment_id: str, *, trigger: str = "manual", requested_by: str | None = None,
-                    source: str = "ui", run_setup: bool = False) -> DeploymentRun:
+                    source: str = "ui", run_setup: bool = False, require_signed: bool = True) -> DeploymentRun:
+    """``require_signed`` (security phase 0): automatic runs (webhook, poll) and unapproved AI calls only deploy
+    content a person signed. A person in the app, or an approved AI call, passes False."""
+    from mmn.services import floor
+    from mmn.services.settings_store import get_setting
+
     async with sessionmaker()() as db:
         d = await get_deployment(db, deployment_id)
+        if floor.kill_switch_active(await get_setting(db, "security")) and source != "ui":
+            raise NodeError("refused: the kill switch is on")
+        if require_signed and not floor.is_signed(d):
+            raise NodeError(f"deployment {d.name}: {floor.UNSIGNED_TEXT}")
         if not d.node_id:
             raise NodeError("the node of this deployment was removed; choose a container again")
         agent_hub.get(d.node_id)
@@ -605,6 +614,7 @@ async def _after_create(job_id: str, deployment_id: str, source: str, requested_
         return
     await asyncio.sleep(5)  # let the container's network come up
     try:
-        await start_run(deployment_id, trigger="create", requested_by=requested_by, source=source, run_setup=True)
+        await start_run(deployment_id, trigger="create", requested_by=requested_by, source=source, run_setup=True,
+                        require_signed=source != "mcp")
     except (NodeError, AgentError) as e:
         log.warning("first deployment of %s: %s", deployment_id, e)

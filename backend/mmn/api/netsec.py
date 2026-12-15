@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import (
     CertEndpoint,
@@ -193,7 +193,7 @@ class SourcePatch(BaseModel):
     enabled: bool
 
 
-@router.patch("/firewall/sources/{sid}")
+@router.patch("/firewall/sources/{sid}", dependencies=[Depends(require_stepup("netsec.watch"))])
 async def patch_source(sid: str, body: SourcePatch, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     s = await db.get(FirewallSource, sid)
@@ -205,7 +205,7 @@ async def patch_source(sid: str, body: SourcePatch, request: Request, db: AsyncS
     return {"id": s.id, "enabled": s.enabled}
 
 
-@router.delete("/firewall/sources/{sid}", status_code=204)
+@router.delete("/firewall/sources/{sid}", status_code=204, dependencies=[Depends(require_stepup("netsec.watch"))])
 async def delete_source(sid: str, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     s = await db.get(FirewallSource, sid)
@@ -276,7 +276,7 @@ class WatchIn(BaseModel):
     watched: bool | None
 
 
-@router.patch("/vpn/{tid}")
+@router.patch("/vpn/{tid}", dependencies=[Depends(require_stepup("netsec.watch"))])
 async def watch(tid: str, body: WatchIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     t = await db.get(VpnTunnel, tid)
@@ -288,7 +288,7 @@ async def watch(tid: str, body: WatchIn, request: Request, db: AsyncSession = De
     return netsec.tunnel_out(t)
 
 
-@router.delete("/vpn/{tid}", status_code=204)
+@router.delete("/vpn/{tid}", status_code=204, dependencies=[Depends(require_stepup("netsec.watch"))])
 async def forget_tunnel(tid: str, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     t = await db.get(VpnTunnel, tid)

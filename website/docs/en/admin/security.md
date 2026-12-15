@@ -33,4 +33,6 @@ the app receives from the proxy.
 - Agents use **mutual TLS** with certificates from Stackpilot's own CA and a pinned fingerprint. No ports are opened
   at the machines. Removing a machine blocks its certificate at once.
 - Every AI call goes through scopes, customer limits, policies, approvals and the kill switch, and is logged.
+- Dangerous actions need an approval signed with your **passkey**, AI connections are locked until you unlock them,
+  and the kill switch can always be switched on. See [Security](../security/index.md).
 - Tools from other MCP servers are only passed on after you accepted them, and are withdrawn again when they change.

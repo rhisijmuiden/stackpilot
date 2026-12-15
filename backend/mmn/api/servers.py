@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db
 from mmn.models import Transfer, User
@@ -121,7 +121,7 @@ class TransferIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
-@router.post("/api/transfers", status_code=201)
+@router.post("/api/transfers", status_code=201, dependencies=[Depends(require_stepup("transfer.start"))])
 async def create_transfer(body: TransferIn, request: Request, db: AsyncSession = Depends(get_db),
                           admin: User = Depends(require_admin)):
     try:

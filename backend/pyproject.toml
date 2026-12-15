@@ -13,6 +13,7 @@ dependencies = [
   "pydantic-settings>=2.6",
   "email-validator>=2.2",
   "argon2-cffi>=23.1",
+  "webauthn>=3.0.1",
   "cryptography>=43",
   "aiosmtplib>=3.0",
   "dkimpy>=1.1",

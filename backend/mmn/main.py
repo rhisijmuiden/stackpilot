@@ -34,6 +34,7 @@ from mmn.api import (
     remediation,
     reports,
     runbooks,
+    security,
     servers,
     settings,
     software,
@@ -127,6 +128,15 @@ def create_app() -> FastAPI:
         from mmn.services import vault as vault_service
 
         vault_service.ensure_key()
+        try:
+            from mmn.db import sessionmaker
+            from mmn.services import honeytokens
+
+            async with sessionmaker()() as db:
+                if await honeytokens.ensure_decoys(db):
+                    await db.commit()
+        except Exception:  # noqa: BLE001
+            log.exception("security decoys could not be created")
         if s.run_scheduler:
             from mmn.services import scheduler
 
@@ -204,7 +214,7 @@ def create_app() -> FastAPI:
               gateway.router, hub.router, workstations.router, reports.router, protection.router, nightly.router,
               runbooks.router, remediation.router, uptime.router, tickets.router, portal.router,
               documents.router, vault.router, m365.router, netsec.router, costs.router, changes.router, integrations.router,
-              software.router, work.router):
+              software.router, work.router, security.router):
         app.include_router(r)
     app.mount("/mcp", mcp_app)
     return app
