@@ -12,7 +12,9 @@ Open **AI gateway → Approvals** and click the request. The approval dialog has
    target, the customers, which AI connection asked, when, and (if it is planned) when it runs. This is what your
    passkey signs.
 2. **The full request**: every argument, in full. A script or command is shown on its own (**Script: ...**), and
-   **All arguments (JSON)** shows everything else. Secrets such as passwords are hidden as `***`.
+   **All arguments (JSON)** shows everything else. Arguments with a secret-like name (password, token, secret, key) are listed apart under **Secret-like arguments**
+   with their length and the start of their SHA-256 fingerprint; click **Show** to see the value, so nothing can hide
+   behind such a name. Passwords from the vault are never shown.
 3. **AI explanation (not verified)**, in an amber box: what the AI wrote about why it wants this. The AI wrote this
    itself. Stackpilot does not check it and it is **not** what runs.
 

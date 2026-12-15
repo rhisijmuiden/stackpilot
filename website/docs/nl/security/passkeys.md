@@ -29,7 +29,8 @@ De allereerste goedkeurder-sleutel van de hele app zet de strenge beveiliging aa
 !!! warning "Passkeys hebben het juiste adres nodig"
     Passkeys werken alleen op het adres waarvoor Stackpilot is ingesteld (**Instellingen → Algemeen**, publiek adres,
     en **Instellingen → Webserver & proxy**). Open Stackpilot op dat adres, niet op een IP-adres, als je een passkey
-    toevoegt of gebruikt.
+    toevoegt of gebruikt. Het publieke adres wijzigen vraagt een goedkeurder-passkey, en zodra er een
+    goedkeurder-sleutel is mag het niet leeg zijn.
 
 ## Goedkeurder-sleutels
 
@@ -39,7 +40,16 @@ Met een **goedkeurder**-sleutel kun je meer dan inloggen. Je:
 - ontgrendelt AI-koppelingen;
 - hervat de AI na de noodstop;
 - voegt een extra goedkeurder-sleutel toe;
-- wijzigt **Instellingen → Beveiliging** en de optie *lezen als vergrendeld* van een koppeling.
+- wijzigt **Instellingen → Beveiliging** en de optie *lezen als vergrendeld* van een koppeling;
+- ondertekent geplande taken, deployments, runbooks en herstelregels (zie [Ondertekende automatisering](signed-automation.md));
+- wijzigt de AI-vangrails, maakt gebruikers en API-tokens aan en wijzigt het publieke adres;
+- doet wat code kan uitvoeren of machines en gegevens kan overschrijven: een console of node-shell openen, een
+  opdracht op een machine uitvoeren, een VM of container vernietigen, een snapshot terugzetten, een back-up
+  terugzetten (gasten, bestanden, back-updoelen, netwerkconfiguratie), gegevens tussen machines kopiëren, nu
+  uitvoeren (taken met een commando, deployments, runbooks), een communityscript installeren, en op een werkplek
+  afmelden of groepsbeleid vernieuwen.
+
+Je andere passkeys blijven werken om in te loggen en voor de overige beschermde wijzigingen.
 
 Je eerste sleutel wordt goedkeurder als je **Ook als goedkeurder gebruiken** aanvinkt. Een latere sleutel wordt alleen
 goedkeurder als je dat bevestigt met een goedkeurder-sleutel die je al hebt. Stackpilot laat je nooit de laatste
@@ -75,7 +85,8 @@ voor het laatst is gebruikt.
 - **Passkey toevoegen**: vraagt je te bevestigen met een passkey die je al hebt.
 - **Verwijderen**: vraagt ook om je passkey. Met de verwijderde sleutel kun je daarna niet meer inloggen.
 
-Alle beheerders krijgen een mail als er een passkey wordt toegevoegd of verwijderd. Was jij het niet? Zet de
+Alle beheerders krijgen een mail als er een passkey wordt toegevoegd of verwijderd, ook bij iemands allereerste
+passkey (en de mail zegt het als de nieuwe sleutel goedkeurder is). Was jij het niet? Zet de
 [noodstop](kill-switch.md) aan.
 
 ## Herstelcodes

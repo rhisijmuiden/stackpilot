@@ -53,15 +53,16 @@ en een melding, en de koppeling toont **Geblokkeerd** met de reden:
 | **lokaas aangeraakt** | Stackpilot heeft een paar lokmiddelen (*honeytokens*): dingen die waardevol lijken maar die geen normale taak ooit nodig heeft, zoals een nep-noodaccount in de kluis en nep-wachtwoordbestanden. Een koppeling die er een aanraakt, wordt vergrendeld en zijn aanmeldingen worden ingetrokken. Wie het nep-API-token gebruikt, zet de noodstop aan voor alles. |
 | **te veel aanroepen** | Boven de leeslimiet (standaard 120 per minuut) worden aanroepen geweigerd; vijf weigeringen binnen 10 minuten vergrendelen de koppeling. Meer wijzigingen (30 per uur) of meer kluisgebruik (3 per uur) dan toegestaan vergrendelt hem meteen. |
 | **te veel afgewezen goedkeuringen** | Twee afgewezen goedkeuringen van één koppeling binnen een uur (standaard). |
-| **vermoedelijk gestolen inlog** | Een OAuth-vernieuwingstoken (refresh token) is twee keer gebruikt. Dat gebeurt als iemand het heeft gekopieerd: Stackpilot trekt de hele aanmeldketen van die koppeling in. |
+| **vermoedelijk gestolen inlog** | Een OAuth-vernieuwingstoken (refresh token) is twee keer gebruikt. Dat gebeurt als iemand het heeft gekopieerd: Stackpilot trekt de hele aanmeldketen van die koppeling in. Een herhaling door dezelfde app vanaf hetzelfde adres binnen 30 seconden telt niet mee (die wordt geweigerd, maar er wordt niets ingetrokken). |
 | **geblokkeerd door een beheerder** | Iemand klikte op **Nu vergrendelen**. |
 
 De limieten staan onder **Instellingen → Beveiliging → Limieten per AI-koppeling**
 ([Beveiligingsinstellingen](settings.md)).
 
 Korte aanmeldingen maken een gestolen token ook minder waard: een OAuth-toegangstoken is 15 minuten geldig, een
-vernieuwingstoken 7 dagen zonder gebruik en hooguit 30 dagen. Een persoonlijk API-token is hooguit 30 dagen geldig,
-en voor het maken ervan is je passkey nodig.
+vernieuwingstoken 7 dagen zonder gebruik en hooguit 30 dagen. Een persoonlijk API-token is hooguit 30 dagen geldig
+(tokens van vóór v0.34 kregen een einddatum 30 dagen na de update), en voor het maken ervan is een goedkeurder-passkey
+nodig.
 
 ## Een vergrendeling opheffen
 

@@ -18,8 +18,10 @@ Scheduled tasks of the built-in kinds (updates, backups, checks) have no command
 
 ## How it gets signed
 
-- **In the app**: when you save one of these, Stackpilot asks you to **Confirm with your passkey**. That signs it in
-  your name.
+- **In the app**: when you save one of these, Stackpilot asks you to **Confirm with your passkey**. With an
+  **approver** passkey that signs it in your name. With another passkey (for example a synced phone passkey that is
+  not an approver) the change is saved, but it stays **Not signed — an approver must save it**: it does not run
+  unattended until an admin saves it with an approver passkey. Before the first approver key exists, any save signs.
 - **Through the AI**: `save_scheduled_task`, `save_deployment`, `save_runbook` and `save_remediation_rule` are
   [protected actions](index.md#what-is-protected-the-floor). When you approve one with your passkey, the saved content
   is signed after it ran.
@@ -33,7 +35,13 @@ Every change to the content makes the signature invalid. Then:
 - `run_deployment` and `run_scheduled_task` by the AI need a signed approval every time;
 - steps of a runbook that are protected need an approval each, also when automatic recovery starts the runbook.
 
-To sign again: open the item, check what it does, and save it. Confirm with your passkey.
+To sign again: open the item, check what it does, and save it. Confirm with an approver passkey.
+
+## Run now
+
+Starting one of these by hand runs code right away, so it needs a fresh confirmation with an **approver** passkey too:
+**Run now** of a scheduled task with a custom command or Proxmox maintenance, running a deployment, and starting a
+runbook. Scheduled tasks of the built-in kinds start without one.
 
 !!! info "Deployments and GitHub"
     The signature covers the deployment settings and commands, not the code in the repository. With *auto deploy* on,
@@ -52,4 +60,4 @@ in mind. Go through them once:
 4. **Automation → Automatic recovery**: every rule.
 
 Don't recognise something, or does a command do more than you expect? Delete it. Is it right? Save it once and confirm
-with your passkey, so it is signed in your name.
+with your approver passkey, so it is signed in your name.

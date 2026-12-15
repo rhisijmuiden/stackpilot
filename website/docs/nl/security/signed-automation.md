@@ -19,8 +19,11 @@ ondertekend te worden.
 
 ## Hoe het ondertekend wordt
 
-- **In de app**: sla je een van deze op, dan vraagt Stackpilot **Bevestig met je passkey**. Daarmee onderteken je het
-  op jouw naam.
+- **In de app**: sla je een van deze op, dan vraagt Stackpilot **Bevestig met je passkey**. Met een
+  **goedkeurder**-passkey onderteken je het daarmee op jouw naam. Met een andere passkey (bijvoorbeeld een
+  gesynchroniseerde telefoon-passkey die geen goedkeurder is) wordt de wijziging wel opgeslagen, maar blijft hij
+  **Niet ondertekend — een goedkeurder moet opslaan**: hij draait niet zelfstandig tot een beheerder hem opslaat met
+  een goedkeurder-passkey. Zolang er nog geen goedkeurder-sleutel is, ondertekent elke keer opslaan.
 - **Via de AI**: `save_scheduled_task`, `save_deployment`, `save_runbook` en `save_remediation_rule` zijn
   [beschermde acties](index.md#wat-beschermd-is-de-bodem). Keur je er een goed met je passkey, dan wordt de opgeslagen
   inhoud na het uitvoeren ondertekend.
@@ -35,7 +38,13 @@ Elke wijziging aan de inhoud maakt de handtekening ongeldig. Dan:
 - heeft elke beschermde stap van een runbook een eigen goedkeuring nodig, ook als automatisch herstel het runbook
   start.
 
-Opnieuw ondertekenen: open het item, controleer wat het doet en sla het op. Bevestig met je passkey.
+Opnieuw ondertekenen: open het item, controleer wat het doet en sla het op. Bevestig met een goedkeurder-passkey.
+
+## Nu uitvoeren
+
+Een van deze met de hand starten voert meteen code uit, dus daarvoor is ook een verse bevestiging met een
+**goedkeurder**-passkey nodig: **Nu uitvoeren** van een geplande taak met een eigen commando of Proxmox-onderhoud, een
+deployment uitvoeren en een runbook starten. Geplande taken van de ingebouwde soorten starten zonder.
 
 !!! info "Deployments en GitHub"
     De handtekening dekt de instellingen en commando's van de deployment, niet de code in de repository. Staat
@@ -55,4 +64,4 @@ Loop ze één keer na:
 4. **Automatisering → Automatisch herstel**: elke regel.
 
 Herken je iets niet, of doet een commando meer dan je verwacht? Verwijder het. Klopt het? Sla het één keer op en
-bevestig met je passkey, zodat het op jouw naam ondertekend is.
+bevestig met je goedkeurder-passkey, zodat het op jouw naam ondertekend is.

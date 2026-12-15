@@ -51,14 +51,14 @@ a mail and a notification, and the connection shows **Blocked** with the reason:
 | **touched a decoy** | Stackpilot keeps a few decoys (*honeytokens*): things that look valuable but that no normal task ever needs, such as a fake emergency account in the vault and fake password files. A connection that touches one is locked and its sign-ins are revoked. Anyone who uses the decoy API token switches the kill switch on for everything. |
 | **too many calls** | Above the read limit (120 per minute by default) calls are refused; five refusals within 10 minutes lock the connection. More changes (30 per hour) or more vault use (3 per hour) than allowed locks it at once. |
 | **too many rejected approvals** | Two rejected approvals of one connection within an hour (default). |
-| **stolen sign-in suspected** | An OAuth refresh token was used twice. That happens when someone copied it: Stackpilot revokes the whole sign-in chain of that connection. |
+| **stolen sign-in suspected** | An OAuth refresh token was used twice. That happens when someone copied it: Stackpilot revokes the whole sign-in chain of that connection. A retry by the same app from the same address within 30 seconds is not counted (it is refused, but nothing is revoked). |
 | **blocked by an admin** | Someone clicked **Lock now**. |
 
 The limits are under **Settings → Security → Rate limits per AI connection** ([Security settings](settings.md)).
 
 Short sign-ins make a stolen token less useful too: an OAuth access token is valid for 15 minutes, a refresh token for
-7 days without use and 30 days at most. A personal API token is valid for 30 days at most, and creating one needs
-your passkey.
+7 days without use and 30 days at most. A personal API token is valid for 30 days at most (tokens from before
+v0.34 got an end date 30 days after the update), and creating one needs an approver passkey.
 
 ## Lifting a lock
 

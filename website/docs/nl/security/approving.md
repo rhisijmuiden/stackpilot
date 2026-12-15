@@ -13,7 +13,9 @@ beneden:
    risiconiveau, het doel, de klanten, welke AI-koppeling het vroeg, wanneer, en (als het gepland is) wanneer het
    draait. Dit is wat je passkey ondertekent.
 2. **De volledige opdracht**: elk argument, volledig. Een script of commando staat apart (**Script: ...**), en
-   **Alle argumenten (JSON)** toont de rest. Geheimen zoals wachtwoorden zie je als `***`.
+   **Alle argumenten (JSON)** toont de rest. Argumenten met een geheim-achtige naam (wachtwoord, token, secret, sleutel) staan apart onder **Geheim-achtige
+   argumenten**, met hun lengte en het begin van hun SHA-256-vingerafdruk; klik **Tonen** om de waarde te zien, zodat
+   er niets achter zo'n naam kan schuilen. Wachtwoorden uit de kluis worden nooit getoond.
 3. **Uitleg van de AI (niet geverifieerd)**, in een oranje vak: wat de AI schreef over waarom hij dit wil. Dat schreef
    de AI zelf. Stackpilot controleert het niet en het is **niet** wat er wordt uitgevoerd.
 

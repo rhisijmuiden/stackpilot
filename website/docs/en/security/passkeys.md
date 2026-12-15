@@ -28,7 +28,8 @@ The very first approver key of the whole app switches on the strict protection (
 !!! warning "Passkeys need the right address"
     Passkeys only work on the address Stackpilot is set up for (**Settings → General**, public address, and
     **Settings → Web server & proxy**). Open Stackpilot on that address, not on an IP address, when you add or use a
-    passkey.
+    passkey. Changing the public address needs an approver passkey, and once an approver key exists it can't be
+    left empty.
 
 ## Approver keys
 
@@ -38,7 +39,15 @@ An **approver** key can do more than sign in. With it you:
 - unlock AI connections;
 - resume AI after the kill switch;
 - add another approver key;
-- change **Settings → Security** and the *read while locked* option of a connection.
+- change **Settings → Security** and the *read while locked* option of a connection;
+- sign scheduled tasks, deployments, runbooks and recovery rules (see [Signed automation](signed-automation.md));
+- change the AI guardrails, create users and API tokens, and change the public address;
+- do what can run code or overwrite machines and data: open a console or node shell, run a command on a machine,
+  destroy a VM or container, roll back a snapshot, restore a backup (guests, files, backup targets, network
+  configuration), copy data between machines, run now (tasks with a command, deployments, runbooks), install a
+  community script, and log off or refresh group policy on a workstation.
+
+The other passkeys still sign you in and confirm the remaining protected changes.
 
 Your first key becomes an approver when you tick **Also use as approver**. A later key becomes an approver only when you
 confirm that with an approver key you already have. Stackpilot never lets you remove the last approver key.
@@ -71,7 +80,8 @@ used.
 - **Add passkey**: asks you to confirm with a passkey you already have.
 - **Remove**: also asks for your passkey. You can't sign in with the removed key afterwards.
 
-Every admin gets a mail when a passkey is added or removed. Didn't you do it? Switch the
+Every admin gets a mail when a passkey is added or removed, also for someone's very first passkey (and it says
+when the new key is an approver). Didn't you do it? Switch the
 [kill switch](kill-switch.md) on.
 
 ## Recovery codes
