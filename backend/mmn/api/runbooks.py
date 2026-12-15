@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup, stepup_by_approver
 from mmn.db import get_db
 from mmn.models import Environment, Runbook, RunbookRun, User
 from mmn.services import gateway, runbook_templates, runbooks
@@ -128,7 +128,7 @@ class RunbookIn(BaseModel):
     template: str | None = Field(default=None, max_length=64)
 
 
-async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: User) -> Runbook:
+async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: User, request: Request) -> Runbook:
     from mmn.services import floor
 
     try:
@@ -139,15 +139,16 @@ async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: Us
                                  template=body.template)
     except runbooks.RunbookError as e:
         raise _bad(e) from e
-    # Security phase 0: signed by the admin who saved it, after the passkey step-up "runbook.save".
-    floor.sign(rb, admin.username)
+    # Security phase 0: signed by the admin who saved it, after the passkey step-up "runbook.save" (in strict
+    # mode only when that step-up came from an approver passkey).
+    await floor.sign_saved(db, rb, admin.username, approver=stepup_by_approver(request))
     return rb
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_stepup("runbook.save"))])
 async def create(body: RunbookIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
-    rb = await _save(db, None, body, admin)
+    rb = await _save(db, None, body, admin, request)
     await audit(db, "runbook.create", user=admin, target=rb.name, ip=client_ip(request), runbook_id=rb.id,
                 steps=len(rb.steps), customer=rb.customer_id)
     await db.commit()
@@ -237,7 +238,7 @@ async def get_runbook(rid: str, db: AsyncSession = Depends(get_db), _: User = De
 @router.put("/{rid}", dependencies=[Depends(require_stepup("runbook.save"))])
 async def update(rid: str, body: RunbookIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
-    rb = await _save(db, await _runbook(db, rid), body, admin)
+    rb = await _save(db, await _runbook(db, rid), body, admin, request)
     await audit(db, "runbook.update", user=admin, target=rb.name, ip=client_ip(request), runbook_id=rb.id,
                 version=rb.version)
     await db.commit()
@@ -262,7 +263,7 @@ class RunIn(BaseModel):
     reason: str | None = Field(default=None, max_length=2000)
 
 
-@router.post("/{rid}/run", status_code=201)
+@router.post("/{rid}/run", status_code=201, dependencies=[Depends(require_stepup("runbook.run"))])
 async def start(rid: str, body: RunIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     rb = await _runbook(db, rid)

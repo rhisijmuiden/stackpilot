@@ -53,8 +53,16 @@ STEPUP_TTL = timedelta(seconds=120)
 ALGORITHMS = [COSEAlgorithmIdentifier.ECDSA_SHA_256, COSEAlgorithmIdentifier.EDDSA,
               COSEAlgorithmIdentifier.RSASSA_PKCS1_v1_5_SHA_256]
 # Step-up actions that only an approver passkey can confirm.
-APPROVER_ACTIONS = frozenset({"killswitch.off", "ai.unlock", "ai.clear_lock", "passkey.add_approver",
-                              "security.settings", "ai.read_while_locked"})
+APPROVER_ACTIONS = frozenset({
+    "killswitch.off", "ai.unlock", "ai.clear_lock", "passkey.add_approver", "security.settings",
+    "ai.read_while_locked", "ai.policy", "user.create", "token.create", "settings.base_url",
+    # Actions in the app that run code, open a shell or overwrite machines and data (security review H4).
+    "console.open", "node.exec", "guest.destroy", "guest.rollback", "restore", "transfer.start", "task.run",
+    "deployment.run", "runbook.run", "workstation.action", "script.install",
+})
+# Saves that sign an automatic action: any passkey may save, but the content is only signed (and so only runs
+# unattended) when the step-up came from an approver passkey (see floor.sign_saved).
+SIGNING_ACTIONS = frozenset({"task.save", "deployment.save", "runbook.save", "remediation.save"})
 RECOVERY_CODES = 10
 STEPUP_HEADER = "x-stackpilot-stepup"
 _ANY = object()
@@ -369,7 +377,7 @@ def request_target(request: Request) -> tuple[str, str]:
     return request.method.upper(), path
 
 
-async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, action: str, payload: Any) -> None:
+async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, action: str, payload: Any) -> bool:
     """Raise StepUpRequired unless the request carries a fresh step-up token for exactly this action, method,
     path and body (see stepup_binding).
 
@@ -379,7 +387,10 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
 
     Bootstrap: a user without any passkey passes before strict mode. In strict mode an admin without a passkey
     (only possible when the CLI switched ``passkeys_required_for_admins`` off) is refused, so nothing that signs
-    automatic actions or changes security can be done with a password alone."""
+    automatic actions or changes security can be done with a password alone.
+
+    Returns whether the step-up was signed by an approver passkey (also noted as ``request.state.stepup_approver``
+    for floor.sign_saved)."""
     from mmn.services.floor import strict_mode
 
     user = sess.user
@@ -387,7 +398,8 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
     if not await has_passkey(db, user.id):
         if (approver or user.role == Role.admin) and await strict_mode(db):
             raise StepUpRequired("not_approver" if approver else "no_passkey", 403, action=action)
-        return
+        request.state.stepup_approver = False
+        return False
     method, path = request_target(request)
     ahash = action_hash(action, stepup_binding(method, path, payload))
     token = request.headers.get(STEPUP_HEADER, "")
@@ -408,6 +420,9 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
         raise StepUpRequired("stepup_required", 403, action=action, payload=payload, method=method, path=path,
                              approver=approver)
     await db.commit()
+    by_approver = bool((row.payload or {}).get("approver"))
+    request.state.stepup_approver = by_approver
+    return by_approver
 
 
 async def stepup_payload(request: Request) -> Any:

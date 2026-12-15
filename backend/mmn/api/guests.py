@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSoc
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import SESSION_COOKIE, client_ip, current_user, require_admin
+from mmn.api.deps import SESSION_COOKIE, client_ip, current_user, require_admin, require_stepup
 from mmn.api.proxmox import _err
 from mmn.db import get_db, sessionmaker
 from mmn.models import Role, User, UserSession
@@ -131,7 +131,8 @@ class ConfirmIn(BaseModel):
     start: bool = False
 
 
-@router.post("/api/guests/{node_id}/{vmid}/snapshots/{name}/rollback", status_code=202)
+@router.post("/api/guests/{node_id}/{vmid}/snapshots/{name}/rollback", status_code=202,
+             dependencies=[Depends(require_stepup("guest.rollback"))])
 async def rollback(node_id: str, vmid: int, name: str, body: ConfirmIn, request: Request,
                    db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
     node, g = await _guest(db, node_id, vmid)
@@ -172,7 +173,7 @@ async def set_resources(node_id: str, vmid: int, body: guests.ResourcesIn, reque
                       **body.model_dump(exclude_none=True, exclude={"description"}))
 
 
-@router.post("/api/guests/{node_id}/{vmid}/destroy", status_code=202)
+@router.post("/api/guests/{node_id}/{vmid}/destroy", status_code=202, dependencies=[Depends(require_stepup("guest.destroy"))])
 async def destroy(node_id: str, vmid: int, body: ConfirmIn, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     node, g = await _guest(db, node_id, vmid)
@@ -206,7 +207,7 @@ class ConsoleIn(BaseModel):
     rows: int = Field(default=32, ge=5, le=500)
 
 
-@router.post("/api/guests/{node_id}/{vmid}/console")
+@router.post("/api/guests/{node_id}/{vmid}/console", dependencies=[Depends(require_stepup("console.open"))])
 async def open_console(node_id: str, vmid: int, body: ConsoleIn, request: Request, db: AsyncSession = Depends(get_db),
                        admin: User = Depends(require_admin)):
     node, g = await _guest(db, node_id, vmid)
@@ -238,7 +239,7 @@ class ShellIn(BaseModel):
     rows: int = Field(default=32, ge=5, le=500)
 
 
-@router.post("/api/nodes/{node_id}/shell")
+@router.post("/api/nodes/{node_id}/shell", dependencies=[Depends(require_stepup("console.open"))])
 async def node_shell(node_id: str, body: ShellIn, request: Request, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
     n = await nodes.get_node(db, node_id)

@@ -5,12 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import current_user, require_admin, require_stepup
+from mmn.api.deps import current_user, require_admin, require_stepup, stepup_by_approver
 from mmn.db import get_db
 from mmn.models import Alert, Node, RemediationAttempt, RemediationRule, RunbookRun, User
 from mmn.services import netwatch, remediation, tenancy
@@ -126,21 +126,24 @@ class RuleBody(BaseModel):
     max_attempts: int = 3
 
 
-async def _save(db: AsyncSession, r: RemediationRule | None, body: RuleBody, admin: User) -> RemediationRule:
+async def _save(db: AsyncSession, r: RemediationRule | None, body: RuleBody, admin: User,
+                request: Request) -> RemediationRule:
     try:
         r = await remediation.save_rule(db, r, by=admin.username, **body.model_dump())
     except remediation.RemediationError as e:
         raise _bad(e) from e
-    # Security phase 0: signed by the admin who saved it, after the passkey step-up "remediation.save".
+    # Security phase 0: signed by the admin who saved it, after the passkey step-up "remediation.save" (in strict
+    # mode only when that step-up came from an approver passkey).
     from mmn.services import floor
 
-    floor.sign(r, admin.username)
+    await floor.sign_saved(db, r, admin.username, approver=stepup_by_approver(request))
     return r
 
 
 @router.post("/rules", status_code=201, dependencies=[Depends(require_stepup("remediation.save"))])
-async def create_rule(body: RuleBody, db: AsyncSession = Depends(get_db), admin: User = Depends(require_admin)):
-    r = await _save(db, None, body, admin)
+async def create_rule(body: RuleBody, request: Request, db: AsyncSession = Depends(get_db),
+                      admin: User = Depends(require_admin)):
+    r = await _save(db, None, body, admin, request)
     await db.commit()
     names, rbs = await remediation.lookups(db)
     return remediation.rule_out(r, names, rbs)
@@ -156,9 +159,9 @@ async def get_rule(rid: str, db: AsyncSession = Depends(get_db), _: User = Depen
 
 
 @router.put("/rules/{rid}", dependencies=[Depends(require_stepup("remediation.save"))])
-async def update_rule(rid: str, body: RuleBody, db: AsyncSession = Depends(get_db),
+async def update_rule(rid: str, body: RuleBody, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
-    r = await _save(db, await _rule(db, rid), body, admin)
+    r = await _save(db, await _rule(db, rid), body, admin, request)
     await db.commit()
     names, rbs = await remediation.lookups(db)
     return remediation.rule_out(r, names, rbs)
@@ -209,17 +212,19 @@ class PresetBody(BaseModel):
 
 
 @router.post("/presets/{key}", status_code=201, dependencies=[Depends(require_stepup("remediation.save"))])
-async def add_preset(key: str, body: PresetBody, db: AsyncSession = Depends(get_db),
+async def add_preset(key: str, body: PresetBody, request: Request, db: AsyncSession = Depends(get_db),
                      admin: User = Depends(require_admin)):
+    from mmn.services import floor
+
+    sign = not await floor.strict_mode(db) or stepup_by_approver(request)
     try:
         r = await remediation.add_preset(db, key, customer_id=body.customer_id, lang=body.lang, by=admin.username,
                                          services=body.services, adapters=body.adapters,
-                                         local=body.local)
+                                         local=body.local, sign=sign)
     except remediation.RemediationError as e:
         raise _bad(e) from e
-    from mmn.services import floor
-
-    floor.sign(r, admin.username)
+    if sign:
+        floor.sign(r, admin.username)
     await db.commit()
     names, rbs = await remediation.lookups(db)
     return remediation.rule_out(r, names, rbs)

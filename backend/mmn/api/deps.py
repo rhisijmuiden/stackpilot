@@ -83,6 +83,23 @@ async def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
+def stepup_by_approver(request: Request) -> bool:
+    """Whether this request's passkey step-up came from an approver passkey (set by require_stepup)."""
+    return bool(getattr(request.state, "stepup_approver", False))
+
+
+async def enforce_stepup(db: AsyncSession, request: Request, sess: UserSession | None, action: str) -> bool:
+    """A step-up checked inside an endpoint (when only the endpoint knows whether it is needed)."""
+    from mmn.services import passkeys
+
+    if sess is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, detail="not_authenticated")
+    try:
+        return await passkeys.check_stepup(db, request, sess, action, await passkeys.stepup_payload(request))
+    except passkeys.PasskeyError as e:
+        raise HTTPException(e.status, detail={"code": e.code, "action": action, **e.extra}) from e
+
+
 def require_stepup(action: str, *, when: Callable[[Any], bool] | None = None):
     """Dependency: the request needs a fresh passkey step-up for exactly this action and body (header
     ``X-Stackpilot-Stepup``, see services/passkeys.check_stepup). ``when(payload)`` limits it to some bodies."""

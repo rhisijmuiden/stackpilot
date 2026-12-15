@@ -140,7 +140,7 @@ class RestoreIn(BaseModel):
     confirm: str
 
 
-@router.post("/api/network/backups/{backup_id}/restore")
+@router.post("/api/network/backups/{backup_id}/restore", dependencies=[Depends(require_stepup("restore"))])
 async def restore_backup(backup_id: str, body: RestoreIn, request: Request, db: AsyncSession = Depends(get_db),
                          admin: User = Depends(require_admin)):
     from mmn.models import ConfigBackup

@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, current_user, require_admin, require_stepup
+from mmn.api.deps import client_ip, current_user, require_admin, require_stepup, stepup_by_approver
 from mmn.api.network import run
 from mmn.api.proxmox import _err
 from mmn.db import get_db
@@ -23,13 +23,13 @@ from mmn.services.settings_store import get_setting
 router = APIRouter(tags=["deploy"])
 
 
-async def _signed(coro, by: str):
+async def _signed(db: AsyncSession, request: Request, coro, by: str):
     """Security phase 0: a deployment saved by a person in the app is signed with its content (the endpoints
-    require the passkey step-up "deployment.save" first)."""
+    require the passkey step-up "deployment.save" first; in strict mode only an approver's step-up signs)."""
     from mmn.services import floor
 
     res = await coro
-    floor.sign(res[0] if isinstance(res, tuple) else res, by)
+    await floor.sign_saved(db, res[0] if isinstance(res, tuple) else res, by, approver=stepup_by_approver(request))
     return res
 
 
@@ -104,7 +104,7 @@ async def list_deployments(db: AsyncSession = Depends(get_db), _: User = Depends
 async def create(body: deploy.DeploymentIn, request: Request, db: AsyncSession = Depends(get_db),
                  admin: User = Depends(require_admin)):
     d = await run(db, request, admin, "deploy.save", body.name,
-                  _signed(deploy.save_deployment(db, body, user=admin.username), admin.username), repo=body.repo)
+                  _signed(db, request, deploy.save_deployment(db, body, user=admin.username), admin.username), repo=body.repo)
     return deploy.deployment_out(d, await _base(db))
 
 
@@ -117,7 +117,7 @@ class WithContainerIn(BaseModel):
 async def create_with_container(body: WithContainerIn, request: Request, db: AsyncSession = Depends(get_db),
                                 admin: User = Depends(require_admin)):
     d, job = await run(db, request, admin, "deploy.create_container", body.deployment.name,
-                       _signed(deploy.create_with_container(db, body.deployment, body.container,
+                       _signed(db, request, deploy.create_with_container(db, body.deployment, body.container,
                                                             requested_by=admin.username), admin.username),
                        repo=body.deployment.repo, node=body.container.node_id)
     return {"deployment": deploy.deployment_out(d, await _base(db)), "job": nodes.job_out(job, with_output=False)}
@@ -150,7 +150,7 @@ async def update(dep_id: str, body: deploy.DeploymentIn, request: Request, db: A
         d = await deploy.get_deployment(db, dep_id)
     except nodes.NodeError as e:
         raise _err(e) from e
-    d = await run(db, request, admin, "deploy.save", body.name, _signed(deploy.save_deployment(db, body, d),
+    d = await run(db, request, admin, "deploy.save", body.name, _signed(db, request, deploy.save_deployment(db, body, d),
                                                                          admin.username), repo=body.repo)
     return deploy.deployment_out(d, await _base(db))
 
@@ -171,7 +171,7 @@ class RunIn(BaseModel):
     run_setup: bool = False
 
 
-@router.post("/api/deployments/{dep_id}/run", status_code=202)
+@router.post("/api/deployments/{dep_id}/run", status_code=202, dependencies=[Depends(require_stepup("deployment.run"))])
 async def start(dep_id: str, body: RunIn, request: Request, db: AsyncSession = Depends(get_db),
                 admin: User = Depends(require_admin)):
     try:

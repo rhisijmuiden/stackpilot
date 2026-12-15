@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import client_ip, require_admin
+from mmn.api.deps import client_ip, require_admin, require_stepup
 from mmn.db import get_db
 from mmn.models import BackupTarget, User
 from mmn.security import verify_password
@@ -139,7 +139,7 @@ class RestoreIn(BaseModel):
     password: str  # the admin confirms with their own password
 
 
-@router.post("/targets/{target_id}/restore")
+@router.post("/targets/{target_id}/restore", dependencies=[Depends(require_stepup("restore"))])
 async def restore(target_id: str, body: RestoreIn, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     if not verify_password(admin.password_hash, body.password):

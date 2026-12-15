@@ -14,7 +14,8 @@ from sqlalchemy import delete, select
 from webauthn_soft import SoftAuthenticator
 
 from mmn.db import sessionmaker
-from mmn.models import RecoveryCode, UserSession, WebAuthnChallenge, WebAuthnCredential
+from mmn.models import ApiToken, RecoveryCode, User, UserSession, WebAuthnChallenge, WebAuthnCredential
+from mmn.security import hash_token, new_token
 from mmn.services.floor import reset_strict_cache
 from mmn.services.settings_store import set_setting
 
@@ -372,9 +373,17 @@ async def test_read_while_locked_needs_an_approver(admin_client, passkey_env):
         r = await other.post("/api/auth/login", json={"username": body["username"], "password": body["password"]})
         assert r.status_code == 200, r.text
         other.headers.update(csrf(other))
+        # Making a token is approver-only in strict mode now (review round 1, H5): the viewer can't.
         r = await other.post("/api/tokens", json={"name": "viewer-ai", "scopes": ["read"]})
-        assert r.status_code == 201, r.text
-        tid = r.json()["id"]
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "not_approver", r.text
+        # A token it had from before strict mode.
+        async with sessionmaker()() as db:
+            v = (await db.execute(select(User).where(User.username == body["username"]))).scalar_one()
+            tok = ApiToken(user_id=v.id, name="viewer-ai", token_hash=hash_token(new_token(32)), prefix="mmn_x",
+                           scopes=["read"])
+            db.add(tok)
+            await db.commit()
+            tid = tok.id
         r = await other.patch(f"/api/tokens/{tid}", json={"read_while_locked": True})
         assert r.status_code == 403 and r.json()["detail"]["code"] == "not_approver", r.text
         # Switching it off needs nothing.

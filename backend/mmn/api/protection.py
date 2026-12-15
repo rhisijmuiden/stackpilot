@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from mmn.api.deps import current_user, require_admin
+from mmn.api.deps import current_user, require_admin, require_stepup
 from mmn.api.network import pve_node, read, run
 from mmn.api.proxmox import _err
 from mmn.db import get_db
@@ -88,7 +88,7 @@ class RestoreBody(restore.RestoreIn):
     confirm: str = Field(default="", max_length=20)  # overwrite: the VMID that is overwritten
 
 
-@router.post("/nodes/{node_id}/restore", status_code=202)
+@router.post("/nodes/{node_id}/restore", status_code=202, dependencies=[Depends(require_stepup("restore"))])
 async def restore_guest(node_id: str, body: RestoreBody, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)
@@ -115,7 +115,7 @@ async def list_files(node_id: str, volume: str, path: str = "/", db: AsyncSessio
     return await read(restore.list_files(n, volume, path))
 
 
-@router.post("/nodes/{node_id}/files/restore", status_code=202)
+@router.post("/nodes/{node_id}/files/restore", status_code=202, dependencies=[Depends(require_stepup("restore"))])
 async def restore_files(node_id: str, body: restore.FileRestoreIn, request: Request, db: AsyncSession = Depends(get_db),
                         admin: User = Depends(require_admin)):
     n = await pve_node(db, node_id)

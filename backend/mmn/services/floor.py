@@ -182,6 +182,16 @@ def signature_out(obj: Any) -> dict[str, Any]:
     return {"signed": is_signed(obj), "signed_by": obj.signed_by, "signed_at": obj.signed_at}
 
 
+async def sign_saved(db: AsyncSession, obj: Any, by: str | None, *, approver: bool) -> bool:
+    """A person saved an automatic action in the app. In strict mode it is only signed when their step-up came
+    from an approver passkey; otherwise the content stays unsigned (it does not run unattended, the app shows
+    "Not signed") until an approver saves it. Before strict mode the person's save signs it (bootstrap)."""
+    if not approver and await strict_mode(db):
+        return False
+    sign(obj, by)
+    return True
+
+
 def sign(obj: Any, by: str | None) -> None:
     """Mark the current content as signed by a person (an approved MCP save or a save in the app)."""
     obj.signed_hash = hash_of(obj)

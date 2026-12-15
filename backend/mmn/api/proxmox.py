@@ -433,7 +433,11 @@ class OpIn(BaseModel):
     params: dict = Field(default_factory=dict)
 
 
-@router.post("/api/nodes/{node_id}/ops")
+def _is_exec(p: object) -> bool:
+    return isinstance(p, dict) and p.get("action") == "exec"
+
+
+@router.post("/api/nodes/{node_id}/ops", dependencies=[Depends(require_stepup("node.exec", when=_is_exec))])
 async def node_op(node_id: str, body: OpIn, request: Request, db: AsyncSession = Depends(get_db),
                   admin: User = Depends(require_admin)):
     n = await _node(db, node_id)

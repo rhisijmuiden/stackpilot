@@ -1115,9 +1115,9 @@ def preset_list(lang: str) -> list[dict[str, Any]]:
 
 async def add_preset(db: AsyncSession, key: str, *, customer_id: str | None, lang: str, by: str | None,
                      services: list[str] | None = None, adapters: list[str] | None = None,
-                     local: bool | None = None) -> RemediationRule:
+                     local: bool | None = None, sign: bool = True) -> RemediationRule:
     """Create a recommended rule, and the runbook it uses from the built-in template when there is
-    none yet."""
+    none yet. ``sign``: the admin's step-up may sign them (an approver's in strict mode)."""
     from mmn.services import runbook_templates, runbooks
 
     p = next((x for x in PRESETS if x["key"] == key), None)
@@ -1134,9 +1134,10 @@ async def add_preset(db: AsyncSession, key: str, *, customer_id: str | None, lan
                                  customer_id=None, enabled=True, params=tpl["params"], steps=tpl["steps"],
                                  use_window=True, triggers=[], by=by, template=p["template"])
         # Security phase 0: a built-in template added by an admin is signed by that admin.
-        from mmn.services import floor
+        if sign:
+            from mmn.services import floor
 
-        floor.sign(rb, by)
+            floor.sign(rb, by)
     match = dict(p["match"])
     if services:
         match["services"] = services
