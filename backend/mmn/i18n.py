@@ -422,6 +422,9 @@ STRINGS["en"].update({
     "(mmn security reset-passkeys).",
     "security.passkey_added.title": "A passkey was added",
     "security.passkey_added.body": "{username} added the passkey \"{name}\". Wasn't this you? Turn the kill switch on.",
+    "security.approver_added.title": "An approver passkey was added",
+    "security.approver_added.body": "{username} added the approver passkey \"{name}\". It can approve AI actions, "
+    "sign automatic actions and turn the kill switch off. Wasn't this you? Turn the kill switch on.",
     "security.passkey_removed.title": "A passkey was removed",
     "security.passkey_removed.body": "{username} removed the passkey \"{name}\".",
     "security.passkeys_reset.title": "Passkeys were reset on the server",
@@ -460,6 +463,10 @@ STRINGS["nl"].update({
     "(mmn security reset-passkeys).",
     "security.passkey_added.title": "Er is een passkey toegevoegd",
     "security.passkey_added.body": "{username} heeft de passkey \"{name}\" toegevoegd. Was jij dit niet? Zet de "
+    "noodstop aan.",
+    "security.approver_added.title": "Er is een goedkeurder-passkey toegevoegd",
+    "security.approver_added.body": "{username} heeft de goedkeurder-passkey \"{name}\" toegevoegd. Daarmee kun je "
+    "AI-acties goedkeuren, automatische acties ondertekenen en de noodstop uitzetten. Was jij dit niet? Zet de "
     "noodstop aan.",
     "security.passkey_removed.title": "Er is een passkey verwijderd",
     "security.passkey_removed.body": "{username} heeft de passkey \"{name}\" verwijderd.",

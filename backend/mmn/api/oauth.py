@@ -40,6 +40,7 @@ router = APIRouter(tags=["oauth"])
 ACCESS_TTL = timedelta(minutes=15)
 REFRESH_TTL = timedelta(days=7)  # idle: every rotation starts it again
 REFRESH_MAX = timedelta(days=30)  # absolute, from the start of the family
+REFRESH_GRACE = timedelta(seconds=30)  # a retry of the same refresh by the same client is not theft
 CODE_TTL = timedelta(minutes=10)
 
 
@@ -382,7 +383,7 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
         old = (await db.execute(select(ApiToken).where(ApiToken.refresh_hash == rhash))).scalar_one_or_none()
         if old is None:
             used = await db.get(OAuthUsedRefresh, rhash)
-            if used is not None:
+            if used is not None and not _refresh_retry(used, client.client_id, request):
                 await _refresh_reuse(db, used, request)
                 await db.commit()
             return _err("invalid_grant", "refresh token is invalid")
@@ -394,7 +395,8 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
             return _err("invalid_grant", "refresh token is invalid")
         if not old.refresh_family:  # issued before v0.34.0: starts a family now
             old.refresh_family, old.family_started_at = new_token(16)[:32], now
-        db.add(OAuthUsedRefresh(hash=rhash, family=old.refresh_family, used_at=now))
+        db.add(OAuthUsedRefresh(hash=rhash, family=old.refresh_family, used_at=now, client_id=client.client_id,
+                                ip=(client_ip(request) or None)))
         old.revoked, old.refresh_hash = True, None
         result = _issue(db, old.user_id, client, list(old.scopes),
                         list(old.customer_ids) if old.customer_ids is not None else None,
@@ -402,6 +404,15 @@ async def token(request: Request, db: AsyncSession = Depends(get_db), grant_type
         await db.commit()
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
     return _err("unsupported_grant_type", grant_type)
+
+
+def _refresh_retry(used: OAuthUsedRefresh, client_id: str, request: Request) -> bool:
+    """A client that lost the answer to its refresh (a timeout, two requests at once) sends the old refresh token
+    again. Within REFRESH_GRACE of the rotation, from the same client and address, that is not treated as theft:
+    it gets invalid_grant (the new tokens are never handed out twice) but the family is not revoked."""
+    used_at = used.used_at if used.used_at.tzinfo else used.used_at.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - used_at <= REFRESH_GRACE and used.client_id == client_id
+            and (used.ip or None) == (client_ip(request) or None))
 
 
 async def _refresh_reuse(db: AsyncSession, used: OAuthUsedRefresh, request: Request) -> None:

@@ -270,7 +270,19 @@ async def test_dcr_window_and_refresh_reuse(admin_client, client):
         assert row.refresh_family == family and row.read_while_locked and row.unlocked_until is not None
     assert (await _rpc(client, new["access_token"], "tools/list")).status_code == 200
 
-    # The old refresh token again: stolen. The whole family is revoked.
+    # The old refresh token again within 30 s, same client and address: a retry (review round 1). invalid_grant,
+    # no new tokens, and the family stays.
+    from mmn.models import OAuthUsedRefresh
+
+    again = await client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": client_id,
+                                                    "refresh_token": tok["refresh_token"]})
+    assert again.status_code == 400 and again.json()["error"] == "invalid_grant" and "access_token" not in again.json()
+    assert (await _rpc(client, new["access_token"], "tools/list")).status_code == 200
+    # After the grace time it is stolen: the whole family is revoked.
+    async with sessionmaker()() as db:
+        used = await db.get(OAuthUsedRefresh, hash_token(tok["refresh_token"]))
+        used.used_at = datetime.now(UTC) - timedelta(seconds=31)
+        await db.commit()
     again = await client.post("/oauth/token", data={"grant_type": "refresh_token", "client_id": client_id,
                                                     "refresh_token": tok["refresh_token"]})
     assert again.status_code == 400
@@ -285,7 +297,6 @@ async def test_dcr_window_and_refresh_reuse(admin_client, client):
         assert row.revoked and row.locked_reason == "refresh_reuse"
 
     # The scheduler forgets used refresh tokens after 31 days (a family lives 30 days at most).
-    from mmn.models import OAuthUsedRefresh
     from mmn.services.scheduler import prune_used_refresh
 
     async with sessionmaker()() as db:

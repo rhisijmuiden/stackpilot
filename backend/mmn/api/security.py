@@ -3,8 +3,10 @@ unlocking of AI connections. See docs/security/PHASE_0_1_CONTRACT.md."""
 
 from __future__ import annotations
 
+import hashlib
 import html
 import ipaddress
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
@@ -124,8 +126,10 @@ async def register_verify(body: RegisterVerifyIn, request: Request, db: AsyncSes
     sess.passkey_verified = True
     await audit(db, "security.passkey.add", user=user, target=cred.name, ip=client_ip(request),
                 approver=cred.is_approver, synced=cred.backup_eligible, first=first)
-    if not first:
-        await passkeys.alert(db, "passkey_added", username=user.username, name=cred.name)
+    # Every new passkey is mailed to the admins, the first one of a user (and the bootstrap approver) too: a
+    # stolen password plus a fresh passkey is exactly how a takeover would start (security review).
+    await passkeys.alert(db, "approver_added" if cred.is_approver else "passkey_added", username=user.username,
+                         name=cred.name)
     await db.commit()
     reset_strict_cache()  # an approver passkey switches strict mode on
     events.publish("security.changed", {})
@@ -226,14 +230,25 @@ async def stepup_verify(body: AssertionIn, request: Request, db: AsyncSession = 
 SECRET_ARGS = {"password", "passphrase", "token", "private_key", "secret", "ssh_key"}  # as in mcp_server
 
 
-def _redact(v: Any, key: str = "") -> Any:
-    """Every argument in full, except secrets (same names as mcp_server._redact, but recursive and not cut)."""
+def _secret_view(v: Any, *, reveal: bool) -> dict[str, Any]:
+    raw = v if isinstance(v, str) else json.dumps(v, sort_keys=True, default=str)
+    out: dict[str, Any] = {"length": len(raw), "sha256": hashlib.sha256(raw.encode()).hexdigest()[:12]}
+    if reveal:
+        out["value"] = v
+    return {"$secret": out}
+
+
+def _redact(v: Any, key: str = "", *, vault: bool = False) -> Any:
+    """Every argument in full. Arguments with a secret-like name (as in mcp_server._redact, but recursive and not
+    cut) come as {"$secret": {length, sha256 prefix, value}}: the app hides the value behind a "Show" button, so a
+    command smuggled in as "token" can still be read before signing (security review). For the real vault tools
+    the value is never sent, only its length and hash."""
     if key and any(s in key.lower() for s in SECRET_ARGS):
-        return "***"
+        return _secret_view(v, reveal=not vault)
     if isinstance(v, dict):
-        return {k: _redact(x, str(k)) for k, x in v.items()}
+        return {k: _redact(x, str(k), vault=vault) for k, x in v.items()}
     if isinstance(v, list):
-        return [_redact(x) for x in v]
+        return [_redact(x, vault=vault) for x in v]
     return v
 
 
@@ -252,7 +267,7 @@ def approval_summary(a: AiApproval, args: Any) -> dict[str, Any]:
     return {"title": f"Approve {a.tool} on {a.target or customers}", "text": text, "lines": lines, "tool": a.tool, "risk": a.risk, "description": spec.description if spec else None,
             "target": a.target, "customers": a.customer_names or [], "customer_ids": a.customer_ids or [],
             "token": who, "created_at": a.created_at, "run_after": a.run_after,
-            "args": _redact(args) if isinstance(args, dict) else args, "ai_reason": a.ai_reason}
+            "args": _redact(args, vault=bool(spec and spec.scope == "vault")) if isinstance(args, dict) else args, "ai_reason": a.ai_reason}
 
 
 @router.post("/approvals/{aid}/options")

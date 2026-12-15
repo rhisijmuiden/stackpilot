@@ -7,7 +7,7 @@ Create Date: 2026-12-15
 """
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from alembic import op
@@ -73,6 +73,13 @@ class _Row:
             setattr(self, k, _load(v) if k in ("targets", "options", "steps", "match", "params") else v)
 
 
+def clamp_personal_tokens(bind, now) -> None:
+    """Personal tokens live at most 30 days from now on: existing ones without an expiry, or with a later one, get
+    now + 30 days (security review). OAuth tokens already expire with their refresh family."""
+    bind.execute(sa.text("UPDATE api_tokens SET expires_at = :cap WHERE kind = 'personal' "
+                         "AND (expires_at IS NULL OR expires_at > :cap)"), {"cap": now + timedelta(days=30)})
+
+
 def upgrade() -> None:
     op.add_column('api_tokens', sa.Column('refresh_family', sa.String(32), nullable=True))
     op.create_index('ix_api_tokens_refresh_family', 'api_tokens', ['refresh_family'])
@@ -87,6 +94,8 @@ def upgrade() -> None:
         sa.Column('hash', sa.String(64), primary_key=True),
         sa.Column('family', sa.String(32), nullable=True),
         sa.Column('used_at', sa.DateTime(timezone=True), nullable=False),
+        sa.Column('client_id', sa.String(64), nullable=True),
+        sa.Column('ip', sa.String(64), nullable=True),
     )
     op.create_index('ix_oauth_used_refresh_family', 'oauth_used_refresh', ['family'])
     for table in SIGNED:
@@ -95,9 +104,10 @@ def upgrade() -> None:
         op.add_column(table, sa.Column('signed_at', sa.DateTime(timezone=True), nullable=True))
     op.add_column('vault_items', sa.Column('honeytoken', sa.Boolean(), nullable=False, server_default=sa.false()))
 
-    # Grandfather what exists: it was made by the admins before signatures existed.
     bind = op.get_bind()
     now = datetime.now(UTC)
+    clamp_personal_tokens(bind, now)
+    # Grandfather what exists: it was made by the admins before signatures existed.
     for table, (cols, fn) in _CONTENT.items():
         rows = bind.execute(sa.text(f"SELECT {cols} FROM {table}")).mappings().all()  # noqa: S608 - fixed names
         for m in rows:
