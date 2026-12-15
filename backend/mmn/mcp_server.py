@@ -28,7 +28,6 @@ from mcp.types import ToolAnnotations
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from mmn.db import sessionmaker
-from mmn.i18n import Tr
 from mmn.services import tool_meta
 from mmn.services.mcp_guides import AREA_NAMES, GUIDES, INSTRUCTIONS
 from mmn.services.tool_schemas import OUTPUT_ITEMS, OUTPUT_SCHEMAS
@@ -49,6 +48,9 @@ class Principal:
     customers: frozenset[str] | None = None
     # Tool profile of the token (areas / read only); None = every tool.
     profile: dict[str, Any] | None = None
+    # The token's lock state as read during authentication of this request (security gate, saves a lookup):
+    # (locked_reason, unlocked_until, read_while_locked). None = read it from the database.
+    lock: tuple[str | None, datetime | None, bool] | None = None
 
 
 _principal: contextvars.ContextVar[Principal | None] = contextvars.ContextVar("mmn_mcp_principal", default=None)
@@ -141,78 +143,82 @@ GUARD_EXEMPT = {"get_approval", "get_guardrails", "emergency_stop", "get_securit
 SELF_GUARDED = {"reveal_credential"}
 
 
-async def _security_gate(p: Principal | None, name: str, risk: str, args: dict[str, Any]) -> None:
+async def _security_gate(db, p: Principal | None, name: str, risk: str, args: dict[str, Any]) -> None:
     """Security phase 0, before the policy: honeytokens, the lock of this AI connection (JIT unlock in strict
-    mode, or locked by a rate limit / honeytoken) and the rate limits. Raises ToolDenied to refuse."""
+    mode, or locked by a rate limit / honeytoken / rejected approvals) and the rate limits. Raises ToolDenied to
+    refuse. Runs in the caller's session (the policy check reuses it)."""
     from mmn.models import ApiToken
     from mmn.services import ai_limits, ai_notify, floor, honeytokens
 
     if p is None or not p.token_id or p.token_kind == "system":
         return
-    clean = _jsonable(args)
-    async with sessionmaker()() as db:
-        what = await honeytokens.call_trips(db, name, clean)
-        if what is not None:
-            await honeytokens.trip(db, token_id=p.token_id, token_name=p.token_name, tool=name, what=what)
-            await db.commit()
-            raise ToolDenied(floor.LOCKED_TEXT)
+    what = await honeytokens.call_trips(db, name, _jsonable(args))
+    if what is not None:
+        await honeytokens.trip(db, token_id=p.token_id, token_name=p.token_name, tool=name, what=what)
+        await db.commit()
+        raise ToolDenied(floor.LOCKED_TEXT)
+    if p.lock is not None:
+        locked_reason, unlocked_until, read_while_locked = p.lock
+    else:
         tok = await db.get(ApiToken, p.token_id)
         if tok is None:
             raise ToolDenied("not authenticated")
-        now = datetime.now(UTC)
-        locked = tok.locked_reason is not None
-        if not locked and await floor.strict_mode(db):
-            unlocked = tok.unlocked_until is not None and tok.unlocked_until > now
-            # read_while_locked lets reads through, never the vault. A lock by a rate limit or a honeytoken
-            # (locked_reason) is never passed.
-            if not unlocked and not (tok.read_while_locked and risk == "read" and name not in ai_limits.VAULT_TOOLS
-                                     and name != "list_credentials"):
-                locked = True
-        if locked:
-            await ai_notify.unlock_request(db, tok.id, tok.name)
-            raise ToolDenied(floor.LOCKED_TEXT)
-        n = await ai_limits.rejects_exceeded(db, tok.id, tok.locked_at)
-        if n is not None:
-            await floor.lock_token(db, tok.id, "rejects", detail=Tr("security.detail.rejects", n=n))
+        locked_reason, unlocked_until, read_while_locked = tok.locked_reason, tok.unlocked_until, tok.read_while_locked
+    locked = locked_reason is not None
+    if not locked and await floor.strict_mode(db):
+        unlocked = unlocked_until is not None and unlocked_until > datetime.now(UTC)
+        # read_while_locked lets reads through, never the vault. A lock by a rate limit, a honeytoken or
+        # rejected approvals (locked_reason) is never passed.
+        if not unlocked and not (read_while_locked and risk == "read" and name not in ai_limits.VAULT_TOOLS
+                                 and name != "list_credentials"):
+            locked = True
+    if locked:
+        await ai_notify.unlock_request(db, p.token_id, p.token_name)
+        raise ToolDenied(floor.LOCKED_TEXT)
+    try:
+        await ai_limits.check(db, p.token_id, name, risk)
+    except ai_limits.RateLimited as e:
+        if e.locked:
+            await floor.lock_token(db, p.token_id, "rate_limit", detail=e.reason)
             await db.commit()
-            raise ToolDenied(floor.LOCKED_TEXT)
-        try:
-            await ai_limits.check(db, tok.id, name, risk)
-        except ai_limits.RateLimited as e:
-            if e.locked:
-                await floor.lock_token(db, tok.id, "rate_limit", detail=e.reason)
-                await db.commit()
-                raise ToolDenied(floor.LOCKED_TEXT) from e
-            raise ToolDenied(f"Refused: {e}. Nothing was done.") from e
+            raise ToolDenied(floor.LOCKED_TEXT) from e
+        raise ToolDenied(f"Refused: {e}. Nothing was done.") from e
 
 
-async def _guard(p: Principal | None, name: str, risk: str, args: dict[str, Any]) -> Any:
-    """Apply the AI gateway policy. Returns None when the call may run now, otherwise what the tool
-    answers instead: the result of an approval that was decided while waiting, or a pending notice."""
+async def _policy_check(db, p: Principal | None, name: str, risk: str,
+                        args: dict[str, Any]) -> tuple[Any, str | None, int] | None:
+    """Apply the AI gateway policy in the caller's session. None = the call may run now; otherwise the approval
+    request (made or found) to wait for, with its link and how long to wait. Raises ToolDenied when paused or
+    blocked."""
     from mmn.services import ai_notify, gateway
 
     clean = _jsonable(args)
-    async with sessionmaker()() as db:
-        d = await gateway.decide(db, tool=name, risk=risk, args=clean, token_id=p.token_id if p else None,
-                                 token_customers=p.customers if p else None)
-        if d.action == "allow":
-            return None
-        texts = "; ".join(gateway.reason_text(r) for r in d.reasons)
-        if d.action == "paused":
-            raise ToolDenied(f"Refused: {texts}. Nothing was changed. Tell the user; an admin can resume AI actions "
-                             "in Stackpilot (Command center).")
-        if d.action == "block":
-            raise ToolDenied(f"Blocked by policy: {texts}. Nothing was changed; this cannot be approved. Tell the user.")
-        a, created = await gateway.create_approval(
-            db, tool=name, risk=risk, args=clean, args_view=_redact(clean), target=_target_of(clean), decision=d,
-            token_id=p.token_id if p else None, token_name=p.token_name if p else None,
-            user_id=p.user_id if p else None, username=p.username if p else None, client=p.client if p else {})
-        await db.commit()
-        if created:
-            await ai_notify.notify(db, a)
-        cfg = await gateway.gateway_settings(db)
-        url = await ai_notify.approval_url(db, a.id)
-        wait = max(0, min(int(cfg.get("approval_wait_seconds") or 0), 120))
+    d = await gateway.decide(db, tool=name, risk=risk, args=clean, token_id=p.token_id if p else None,
+                             token_customers=p.customers if p else None)
+    if d.action == "allow":
+        return None
+    texts = "; ".join(gateway.reason_text(r) for r in d.reasons)
+    if d.action == "paused":
+        raise ToolDenied(f"Refused: {texts}. Nothing was changed. Tell the user; an admin can resume AI actions "
+                         "in Stackpilot (Command center).")
+    if d.action == "block":
+        raise ToolDenied(f"Blocked by policy: {texts}. Nothing was changed; this cannot be approved. Tell the user.")
+    a, created = await gateway.create_approval(
+        db, tool=name, risk=risk, args=clean, args_view=_redact(clean), target=_target_of(clean), decision=d,
+        token_id=p.token_id if p else None, token_name=p.token_name if p else None,
+        user_id=p.user_id if p else None, username=p.username if p else None, client=p.client if p else {})
+    await db.commit()
+    if created:
+        await ai_notify.notify(db, a)
+    cfg = await gateway.gateway_settings(db)
+    url = await ai_notify.approval_url(db, a.id)
+    return a, url, max(0, min(int(cfg.get("approval_wait_seconds") or 0), 120))
+
+
+async def _await_approval(a: Any, url: str | None, wait: int) -> Any:
+    """Wait (outside any database session) for a decision; the outcome the tool answers instead of running."""
+    from mmn.services import gateway
+
     final = await gateway.wait_for(a.id, wait) or a
     if final.status == "executed":
         return final.result
@@ -224,6 +230,23 @@ async def _guard(p: Principal | None, name: str, risk: str, args: dict[str, Any]
     if final.status == "expired":
         raise ToolDenied("The approval request expired. Nothing was changed.")
     return gateway.pending_response(final, url)
+
+
+async def _guard(p: Principal | None, name: str, risk: str, args: dict[str, Any]) -> Any:
+    """Apply the AI gateway policy. Returns None when the call may run now, otherwise what the tool
+    answers instead: the result of an approval that was decided while waiting, or a pending notice."""
+    async with sessionmaker()() as db:
+        pending = await _policy_check(db, p, name, risk, args)
+    return None if pending is None else await _await_approval(*pending)
+
+
+async def _gate_and_guard(p: Principal | None, name: str, risk: str, args: dict[str, Any], *,
+                          policy: bool) -> Any:
+    """The security gate and (unless the tool applies it itself) the policy, in one database session."""
+    async with sessionmaker()() as db:
+        await _security_gate(db, p, name, risk, args)
+        pending = await _policy_check(db, p, name, risk, args) if policy else None
+    return None if pending is None else await _await_approval(*pending)
 
 
 def _returns_list(fn) -> bool:
@@ -324,9 +347,7 @@ def tool(scope: str, annotations: ToolAnnotations, *, all_customers: bool = Fals
                 # A dry run only shows what would change.
                 call_risk = "read" if bound.get("dry_run", dry_default) is True else risk
                 if approval_id is None and rb_call is None and name not in GUARD_EXEMPT:
-                    await _security_gate(p, name, call_risk, bound)
-                if approval_id is None and rb_call is None and name not in GUARD_EXEMPT and name not in SELF_GUARDED:
-                    outcome = await _guard(p, name, call_risk, bound)
+                    outcome = await _gate_and_guard(p, name, call_risk, bound, policy=name not in SELF_GUARDED)
                     if outcome is not None:
                         await _audit(p, name, bound, True, result=outcome, ms=int((time.monotonic() - started) * 1000))
                         return outcome
@@ -5841,8 +5862,7 @@ async def run_hub_tool(name: str, arguments: dict[str, Any]) -> Any:
             raise ToolDenied("this MCP server is not available to this token (it belongs to another customer, or "
                              "is shared and this token is tied to specific customers)")
         if approval_id is None and rb_call is None:
-            await _security_gate(p, name, spec.risk, args)
-            outcome = await _guard(p, name, spec.risk, args)
+            outcome = await _gate_and_guard(p, name, spec.risk, args, policy=True)
             if outcome is not None:
                 await _audit(p, name, args, True, result=outcome, ms=ms(), target=target, extra=info)
                 return outcome
@@ -6174,40 +6194,45 @@ class BearerAuth:
 
         peer = scope.get("client")
         client_ip = peer[0] if peer else None
-        async with sessionmaker()() as db:
-            networks = (await get_setting(db, "security")).get("mcp_allowed_networks") or []
-        if not ip_allowed(client_ip, networks):
-            await _refuse_ip(scope, send, client_ip)
-            return
+        principal = None
         headers = {k.decode().lower(): v.decode(errors="replace") for k, v in scope.get("headers", [])}
         auth = headers.get("authorization", "")
         raw = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
-        body = await _read_body(receive) if scope.get("method") == "POST" else b""
-        principal = None
-        if raw:
-            from datetime import UTC, datetime
+        tok = None
+        # One short transaction for the network binding and the token (both read the security settings); the body
+        # is read afterwards, without holding a database connection.
+        async with sessionmaker()() as db:
+            networks = (await get_setting(db, "security")).get("mcp_allowed_networks") or []
+            if not ip_allowed(client_ip, networks):
+                await _refuse_ip(scope, send, client_ip)
+                return
+            if raw:
+                from mmn.api.tokens import effective_scopes, resolve_token
 
-            from mmn.api.tokens import effective_scopes, resolve_token
-            from mmn.models import ApiToken
-
-            async with sessionmaker()() as db:
                 tok = await resolve_token(db, raw, ip=client_ip)
                 if tok is not None:
-                    ua = headers.get("user-agent", "")[:200]
-                    client = dict(tok.last_client or {})
-                    init = _client_info(body) if body else None
-                    if init is not None or (ua and client.get("user_agent") != ua):
-                        client.update(init or {})
-                        client["user_agent"] = ua
-                        client["seen_at"] = datetime.now(UTC).isoformat()
-                        await db.execute(ApiToken.__table__.update().where(ApiToken.id == tok.id)
-                                         .values(last_client=client))
-                        await db.commit()
-                    principal = Principal(user_id=tok.user_id, username=tok.user.username, token_id=tok.id,
-                                          token_name=tok.name, token_kind=tok.kind, scopes=effective_scopes(tok),
-                                          ip=peer[0] if peer else None, client=client,
-                                          customers=frozenset(tok.customer_ids) if tok.customer_ids is not None
-                                          else None, profile=tool_meta.clean_profile(tok.tool_profile))
+                    username, scopes = tok.user.username, effective_scopes(tok)
+        body = await _read_body(receive) if scope.get("method") == "POST" else b""
+        if tok is not None:
+            from datetime import UTC, datetime
+
+            from mmn.models import ApiToken
+
+            ua = headers.get("user-agent", "")[:200]
+            client = dict(tok.last_client or {})
+            init = _client_info(body) if body else None
+            if init is not None or (ua and client.get("user_agent") != ua):
+                client.update(init or {})
+                client["user_agent"] = ua
+                client["seen_at"] = datetime.now(UTC).isoformat()
+                async with sessionmaker()() as db:
+                    await db.execute(ApiToken.__table__.update().where(ApiToken.id == tok.id).values(last_client=client))
+                    await db.commit()
+            principal = Principal(user_id=tok.user_id, username=username, token_id=tok.id, token_name=tok.name,
+                                  token_kind=tok.kind, scopes=scopes, ip=client_ip, client=client,
+                                  customers=frozenset(tok.customer_ids) if tok.customer_ids is not None else None,
+                                  profile=tool_meta.clean_profile(tok.tool_profile),
+                                  lock=(tok.locked_reason, tok.unlocked_until, tok.read_while_locked))
         if principal is None:
             meta = f"{_base_url_from_scope(scope, headers)}/.well-known/oauth-protected-resource/mcp"
             payload = json.dumps({"error": "invalid_token",

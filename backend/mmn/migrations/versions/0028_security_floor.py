@@ -32,6 +32,8 @@ def _content_hash(payload):
 
 def _task_content(t):
     opts = dict(t.options or {})
+    if t.kind == "pve_maintenance":
+        return {"kind": t.kind, "targets": t.targets or {}, "options": opts}
     return {"kind": t.kind, "targets": t.targets or {}, "command": opts.get("command"),
             "command_windows": opts.get("command_windows"), "run_on": opts.get("run_on", "ct")}
 

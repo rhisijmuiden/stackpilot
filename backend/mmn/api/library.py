@@ -300,7 +300,12 @@ async def list_tasks(db: AsyncSession = Depends(get_db), _: User = Depends(curre
     return {"tasks": [tasks.task_out(t) for t in rows], "settings": await get_setting(db, "schedules")}
 
 
-@router.post("/api/tasks", status_code=201, dependencies=[Depends(require_stepup("task.save", when=lambda p: isinstance(p, dict) and p.get("kind") == "custom_command"))])
+def _signed_kind(p: object) -> bool:
+    """Saves that sign something that runs unattended need a passkey step-up (in strict mode)."""
+    return isinstance(p, dict) and p.get("kind") in ("custom_command", "pve_maintenance")
+
+
+@router.post("/api/tasks", status_code=201, dependencies=[Depends(require_stepup("task.save", when=_signed_kind))])
 async def create_task(body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:
@@ -315,8 +320,8 @@ async def create_task(body: tasks.TaskIn, request: Request, db: AsyncSession = D
 
 
 def _sign(t, admin: User) -> None:
-    """Security phase 0: a task saved by a person in the app is signed with its content.
-    TODO(DevPiet): phase 1 (B) puts a passkey step-up in front of custom_command saves."""
+    """Security phase 0: a task saved by a person in the app is signed with its content. The kinds that run code
+    or restart machines unattended (custom_command, pve_maintenance) need a passkey step-up first."""
     from mmn.services import floor
 
     floor.sign(t, admin.username)
@@ -343,7 +348,7 @@ async def get_task(task_id: str, db: AsyncSession = Depends(get_db), _: User = D
     return {**tasks.task_out(t), "targets_now": await tasks.resolve_targets(db, t.kind, t.targets, t.options)}
 
 
-@router.put("/api/tasks/{task_id}", dependencies=[Depends(require_stepup("task.save", when=lambda p: isinstance(p, dict) and p.get("kind") == "custom_command"))])
+@router.put("/api/tasks/{task_id}", dependencies=[Depends(require_stepup("task.save", when=_signed_kind))])
 async def update_task(task_id: str, body: tasks.TaskIn, request: Request, db: AsyncSession = Depends(get_db),
                       admin: User = Depends(require_admin)):
     try:

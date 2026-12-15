@@ -48,7 +48,7 @@ from mmn.models import (
     Runbook,
     RunbookRun,
 )
-from mmn.services import agent_hub, events, tenancy
+from mmn.services import agent_hub, events, floor, tenancy
 from mmn.services.settings_store import get_setting, set_setting
 
 log = logging.getLogger("mmn.remediation")
@@ -283,7 +283,8 @@ def rule_out(r: RemediationRule, names: dict[str, str] | None = None,
             "runbook_name": (runbooks_ or {}).get(r.runbook_id or ""), "params": r.params or {}, "mode": r.mode,
             "delay_minutes": r.delay_minutes, "cooldown_minutes": r.cooldown_minutes,
             "max_attempts": r.max_attempts, "preset": r.preset, "created_at": r.created_at,
-            "created_by": r.created_by, "updated_at": r.updated_at, "updated_by": r.updated_by}
+            "created_by": r.created_by, "updated_at": r.updated_at, "updated_by": r.updated_by,
+            **floor.signature_out(r)}
 
 
 def attempt_out(a: RemediationAttempt, run: RunbookRun | None = None) -> dict[str, Any]:

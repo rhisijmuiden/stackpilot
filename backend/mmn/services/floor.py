@@ -57,6 +57,7 @@ def _disabled_for_tests() -> bool:
     return os.environ.get("MMN_TEST_DISABLE_FLOOR") == "1" and "pytest" in sys.modules
 
 
+
 def _is_hub(tool: str) -> bool:
     return "__" in tool and not tool.startswith("__")
 
@@ -133,13 +134,16 @@ def content_hash(obj: Any) -> str:
 # NOTE: migration 0028 has a copy of these four functions to grandfather existing rows; keep them in sync.
 def task_content(t: Any) -> dict[str, Any]:
     opts = dict(t.options or {})
+    if t.kind == "pve_maintenance":
+        # Every option decides what the unattended run does (restarts, guests, approval mode): all signed.
+        return {"kind": t.kind, "targets": t.targets or {}, "options": opts}
     return {"kind": t.kind, "targets": t.targets or {}, "command": opts.get("command"),
             "command_windows": opts.get("command_windows"), "run_on": opts.get("run_on", "ct")}
 
 
 def deployment_content(d: Any) -> dict[str, Any]:
-    # TODO(DevPiet): the contract names deploy_cmd + node + repo + branch + auto_deploy; setup_cmd, path, vmid,
-    # target, service and both branches are included too because they change what runs where.
+    # The contract names deploy_cmd + node + repo + branch + auto_deploy; setup_cmd, path, vmid, target, service
+    # and both branches are signed too because they change what runs where (DevPiet, v0.34.0: kept on purpose).
     return {"repo": d.repo, "node_id": d.node_id, "vmid": d.vmid, "target": d.target, "path": d.path,
             "branch_prod": d.branch_prod, "branch_test": d.branch_test, "setup_cmd": d.setup_cmd or "",
             "deploy_cmd": d.deploy_cmd or "", "service": d.service, "auto_deploy": d.auto_deploy}
@@ -171,6 +175,11 @@ def hash_of(obj: Any) -> str:
 
 def is_signed(obj: Any) -> bool:
     return bool(obj.signed_hash) and obj.signed_hash == hash_of(obj)
+
+
+def signature_out(obj: Any) -> dict[str, Any]:
+    """For the API: whether the current content is signed (``signed``), by whom and when it was last signed."""
+    return {"signed": is_signed(obj), "signed_by": obj.signed_by, "signed_at": obj.signed_at}
 
 
 def sign(obj: Any, by: str | None) -> None:
@@ -381,8 +390,8 @@ def sensitive_path(path: str) -> bool:
         return True
     if base.endswith(".key"):
         return True
-    # TODO(DevPiet): .pem holds certificates as well as private keys; certificates under a */certs/ directory
-    # stay readable for diagnosis.
+    # .pem holds certificates as well as private keys: refused, except under a */certs/ directory, where
+    # certificates stay readable for diagnosis (a private key belongs in */private/, which stays refused).
     return base.endswith(".pem") and "/certs/" not in p + "/"
 
 
@@ -393,7 +402,8 @@ def contains_sensitive(path: str) -> bool:
         return True
     if p == "/" or re.match(r"^/home(/[^/]+)?$", p):
         return True  # holds /home/<user>/.ssh
-    # TODO(DevPiet): a user profile folder on Windows holds browser login databases; the agent skips those
-    # files while it copies, the backend does not refuse the folder itself.
+    # A Windows user profile holds browser login databases. Refusing every C:\Users\<name> copy would block normal
+    # work; the agent's compiled-in list skips those files while it copies (agent/internal/transfer), so the
+    # backend does not refuse the folder itself.
     roots = [*_SENSITIVE_DIRS, *_SENSITIVE_FILES, "/etc/sudoers"]
     return any(r.startswith(p + "/") for r in roots)

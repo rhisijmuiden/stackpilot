@@ -24,8 +24,8 @@ router = APIRouter(tags=["deploy"])
 
 
 async def _signed(coro, by: str):
-    """Security phase 0: a deployment saved by a person in the app is signed with its content.
-    TODO(DevPiet): phase 1 (B) puts a passkey step-up in front of these saves."""
+    """Security phase 0: a deployment saved by a person in the app is signed with its content (the endpoints
+    require the passkey step-up "deployment.save" first)."""
     from mmn.services import floor
 
     res = await coro

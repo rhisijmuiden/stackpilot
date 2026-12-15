@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from mmn.models import Setting
 from mmn.version import get_build_info
@@ -248,8 +250,26 @@ def _defaults(key: str) -> dict[str, Any]:
     return value
 
 
+_ROWS = "mmn_settings_rows"
+
+
+def _keep(db: AsyncSession, row: Setting | None) -> None:
+    """Keep the row referenced until the transaction ends: the identity map holds rows weakly, so without this
+    every get_setting of the same key in one transaction (an MCP call reads "security" three times) is a query.
+    After a commit or rollback the next read goes to the database again (see _forget)."""
+    if row is not None:
+        db.info.setdefault(_ROWS, {})[row.key] = row
+
+
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _forget(session: Session) -> None:
+    session.info.pop(_ROWS, None)
+
+
 async def get_setting(db: AsyncSession, key: str) -> dict[str, Any]:
     row = await db.get(Setting, key)
+    _keep(db, row)
     value = _defaults(key)
     if row is not None:
         value.update(row.value or {})
@@ -264,8 +284,10 @@ async def set_setting(db: AsyncSession, key: str, value: dict[str, Any]) -> dict
         _rename_legacy(key, merged)
     merged.update(value)
     if row is None:
-        db.add(Setting(key=key, value=merged))
+        row = Setting(key=key, value=merged)
+        db.add(row)
     else:
         row.value = merged
     await db.flush()
+    _keep(db, row)
     return merged

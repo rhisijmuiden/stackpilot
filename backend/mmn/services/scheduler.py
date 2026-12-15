@@ -184,6 +184,31 @@ async def _kill_switch_resume_job() -> None:
         log.exception("kill switch resume check failed")
 
 
+USED_REFRESH_KEEP = timedelta(days=31)  # a refresh family lives 30 days at most (api/oauth.py)
+
+
+async def prune_used_refresh(now: datetime | None = None) -> int:
+    """Security phase 0: forget rotated refresh tokens once their family can no longer be alive."""
+    from sqlalchemy import delete
+
+    from mmn.models import OAuthUsedRefresh
+
+    async with sessionmaker()() as db:
+        res = await db.execute(delete(OAuthUsedRefresh).where(
+            OAuthUsedRefresh.used_at < (now or datetime.now(UTC)) - USED_REFRESH_KEEP))
+        await db.commit()
+        return res.rowcount or 0
+
+
+async def _used_refresh_prune_job() -> None:
+    try:
+        n = await prune_used_refresh()
+        if n:
+            log.info("forgot %d used refresh tokens", n)
+    except Exception:  # noqa: BLE001
+        log.exception("pruning used refresh tokens failed")
+
+
 async def _runbooks_job() -> None:
     from mmn.services import runbooks
 
@@ -377,6 +402,8 @@ async def start() -> None:
                       coalesce=True, max_instances=1)
     scheduler.add_job(_kill_switch_resume_job, "interval", minutes=1, id="kill-switch-resume", replace_existing=True,
                       coalesce=True, max_instances=1)
+    scheduler.add_job(_used_refresh_prune_job, CronTrigger(hour=4, minute=41, timezone="UTC"),
+                      id="oauth-used-refresh-prune", replace_existing=True, coalesce=True)
     scheduler.add_job(_runbooks_job, "interval", seconds=30, id="runbooks-tick", replace_existing=True,
                       coalesce=True, max_instances=1)
     scheduler.add_job(_remediation_job, "interval", minutes=1, id="remediation-tick", replace_existing=True,

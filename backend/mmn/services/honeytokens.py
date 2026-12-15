@@ -33,8 +33,9 @@ DECOY_BY = "system"
 
 
 async def _home(db: AsyncSession) -> Environment | None:
-    # TODO(DevPiet): the contract says "customer: none", but vault_items.customer_id and documents.customer_id
-    # are NOT NULL; the decoys live with the "home" customer (or the oldest one).
+    # The contract says "customer: none", but vault_items.customer_id and documents.customer_id are NOT NULL; the
+    # decoys live with the "home" customer (or the oldest one). That is also where a real break-glass account
+    # would be, which makes the bait more convincing. (DevPiet, v0.34.0: kept on purpose.)
     e = (await db.execute(select(Environment).where(Environment.kind == "home").order_by(Environment.created_at)
                           )).scalars().first()
     if e is None:

@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mmn.db import sessionmaker
 from mmn.i18n import t as tr
 from mmn.models import Environment, Node, NodeJob, ScheduledTask, TaskRun
-from mmn.services import agent_hub, events, guests, nodes
+from mmn.services import agent_hub, events, floor, guests, nodes
 from mmn.services.agent_hub import AgentError
 from mmn.services.nodes import NodeError
 from mmn.services.settings_store import get_setting
@@ -97,7 +97,7 @@ def task_out(t: ScheduledTask) -> dict[str, Any]:
     return {"id": t.id, "name": t.name, "kind": t.kind, "enabled": t.enabled, "cron": t.cron, "targets": t.targets,
             "options": t.options, "mail_to": t.mail_to, "mail_on": t.mail_on, "created_by": t.created_by,
             "created_at": t.created_at, "last_run_at": t.last_run_at, "last_status": t.last_status,
-            "next_run_at": next_task_run(t.id)}
+            "next_run_at": next_task_run(t.id), **floor.signature_out(t)}
 
 
 def run_out(r: TaskRun) -> dict[str, Any]:

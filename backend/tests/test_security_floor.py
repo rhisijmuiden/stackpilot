@@ -217,6 +217,16 @@ async def test_dcr_window_and_refresh_reuse(admin_client, client):
                ).scalar_one()
         assert row.revoked and row.locked_reason == "refresh_reuse"
 
+    # The scheduler forgets used refresh tokens after 31 days (a family lives 30 days at most).
+    from mmn.models import OAuthUsedRefresh
+    from mmn.services.scheduler import prune_used_refresh
+
+    async with sessionmaker()() as db:
+        n = len((await db.execute(select(OAuthUsedRefresh))).scalars().all())
+    assert n >= 1
+    assert await prune_used_refresh() == 0
+    assert await prune_used_refresh(datetime.now(UTC) + timedelta(days=32)) == n
+
     # Absolute lifetime: 30 days from the start of the family.
     tok = await _oauth_tokens(client, admin_client, client_id, redirect)
     async with sessionmaker()() as db:
@@ -395,6 +405,25 @@ async def test_rate_limit_locks_the_token(admin_client, client, monkeypatch):
         for _ in range(4):
             _, err = await _call(client, token2, "list_customers", {})
         assert err and "locked" in err
+
+        # Rejected approvals: the second rejection within an hour locks the token (checked when rejecting).
+        await _security(limits={"read_per_min": 120, "write_per_hour": 30, "vault_per_hour": 3, "rejects_per_hour": 2})
+        token3, tid3 = await _token(c, "rejected-ai", ["read", "nodes"])
+        await _init(client, token3)
+        for i in range(2):
+            async with sessionmaker()() as db:
+                d = gateway.Decision(action="approve", risk="change")
+                a, _ = await gateway.create_approval(
+                    db, tool="update_customer", risk="change", args={"customer": "Limiet Klant", "description": str(i)},
+                    args_view={}, target=None, decision=d, token_id=tid3, token_name="rejected-ai", user_id=None,
+                    username=None, client={})
+                await db.commit()
+            r = await c.post(f"/api/gateway/approvals/{a.id}/reject", json={"note": "no"})
+            assert r.status_code == 200, r.text
+            async with sessionmaker()() as db:
+                assert (await db.get(ApiToken, tid3)).locked_reason == (None if i == 0 else "rejects")
+        _, err = await _call(client, token3, "list_customers", {})
+        assert err and "locked" in err
     finally:
         await _security(limits={"read_per_min": 120, "write_per_hour": 30, "vault_per_hour": 3, "rejects_per_hour": 2})
         ai_limits.reset()
@@ -440,9 +469,9 @@ async def test_locked_connection_in_strict_mode(admin_client, client, monkeypatc
     async def strict(db):
         return True
 
-    monkeypatch.setattr(floor, "strict_mode", strict)
     c = admin_client
-    token, tid = await _token(c, "jit-ai", ["read", "nodes"])
+    token, tid = await _token(c, "jit-ai", ["read", "nodes"])  # before strict mode: this admin has no passkey
+    monkeypatch.setattr(floor, "strict_mode", strict)
     await _init(client, token)
     _, err = await _call(client, token, "list_customers", {})
     assert err and floor.LOCKED_TEXT in err

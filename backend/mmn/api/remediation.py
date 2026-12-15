@@ -131,7 +131,7 @@ async def _save(db: AsyncSession, r: RemediationRule | None, body: RuleBody, adm
         r = await remediation.save_rule(db, r, by=admin.username, **body.model_dump())
     except remediation.RemediationError as e:
         raise _bad(e) from e
-    # Security phase 0: signed by the admin who saved it. TODO(DevPiet): phase 1 (B) adds the passkey step-up.
+    # Security phase 0: signed by the admin who saved it, after the passkey step-up "remediation.save".
     from mmn.services import floor
 
     floor.sign(r, admin.username)

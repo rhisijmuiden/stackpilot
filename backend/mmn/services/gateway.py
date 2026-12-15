@@ -726,7 +726,23 @@ async def decide_approval(db: AsyncSession, a: AiApproval, *, approve: bool, by:
     events.publish("approval.changed", {"id": a.id, "status": a.status})
     if not approve:
         _runbook_kick(a)
+        if a.token_id:
+            await _lock_after_rejects(db, a.token_id)
     return a
+
+
+async def _lock_after_rejects(db: AsyncSession, token_id: str) -> None:
+    """Security phase 0 (F0.8): ``rejects_per_hour`` rejected approvals of one AI token within an hour lock it.
+    Checked when an approval is rejected (not on every call). The caller commits."""
+    from mmn.i18n import Tr
+    from mmn.services import ai_limits, floor
+
+    tok = await db.get(ApiToken, token_id)
+    if tok is None or tok.locked_reason is not None:
+        return
+    n = await ai_limits.rejects_exceeded(db, tok.id, tok.locked_at)
+    if n is not None:
+        await floor.lock_token(db, tok.id, "rejects", detail=Tr("security.detail.rejects", n=n))
 
 
 def start_execution(approval_id: str) -> None:

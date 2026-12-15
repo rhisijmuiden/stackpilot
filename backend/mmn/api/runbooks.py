@@ -139,7 +139,7 @@ async def _save(db: AsyncSession, rb: Runbook | None, body: RunbookIn, admin: Us
                                  template=body.template)
     except runbooks.RunbookError as e:
         raise _bad(e) from e
-    # Security phase 0: signed by the admin who saved it. TODO(DevPiet): phase 1 (B) adds the passkey step-up.
+    # Security phase 0: signed by the admin who saved it, after the passkey step-up "runbook.save".
     floor.sign(rb, admin.username)
     return rb
 

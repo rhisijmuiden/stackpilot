@@ -337,3 +337,22 @@ async def test_cli_reset_passkeys(admin_client, passkey_env):
     r = _cli("recovery-codes", ADMIN["username"])
     assert r.returncode == 0 and len(r.stdout.split()) == 10
     assert _cli("reset-passkeys", "nobody").returncode == 1
+
+
+async def test_strict_mode_needs_a_passkey_for_stepups(admin_client, passkey_env):
+    """In strict mode an admin without a passkey (only possible when the CLI turned the enrollment requirement
+    off) cannot do step-up actions with a password alone, e.g. sign a runbook."""
+    c, key = admin_client, SoftAuthenticator()
+    assert (await enroll(c, key)).status_code == 201  # approver: strict mode
+    body = {"username": "nokey-admin", "password": "a long password 456", "role": "admin"}
+    assert (await c.post("/api/users", json=body,
+                         headers=await stepup(c, key, "user.create", body, "POST", "/api/users"))).status_code == 201
+    async with new_client(c) as other:
+        r = await other.post("/api/auth/login", json={"username": body["username"], "password": body["password"]})
+        assert r.status_code == 200, r.text
+        other.headers.update(csrf(other))
+        r = await other.post("/api/runbooks", json={"name": "x", "steps": []})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "no_passkey"
+    uid = next(u["id"] for u in (await c.get("/api/users")).json() if u["username"] == body["username"])
+    path = f"/api/users/{uid}"
+    assert (await c.delete(path, headers=await stepup(c, key, "user.delete", {}, "DELETE", path))).status_code == 204

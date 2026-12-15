@@ -377,14 +377,16 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
     is written. Only a matching token is marked used, and that is committed at once: single use, also when the
     request fails later on.
 
-    Bootstrap: a user without any passkey passes, except for approver actions once the app is in strict mode."""
+    Bootstrap: a user without any passkey passes before strict mode. In strict mode an admin without a passkey
+    (only possible when the CLI switched ``passkeys_required_for_admins`` off) is refused, so nothing that signs
+    automatic actions or changes security can be done with a password alone."""
     from mmn.services.floor import strict_mode
 
     user = sess.user
     approver = action in APPROVER_ACTIONS
     if not await has_passkey(db, user.id):
-        if approver and await strict_mode(db):
-            raise StepUpRequired("not_approver", 403, action=action)
+        if (approver or user.role == Role.admin) and await strict_mode(db):
+            raise StepUpRequired("not_approver" if approver else "no_passkey", 403, action=action)
         return
     method, path = request_target(request)
     ahash = action_hash(action, stepup_binding(method, path, payload))

@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mmn.db import sessionmaker
 from mmn.models import Deployment, DeploymentRun, Node, NodeJob
 from mmn.security import decrypt_secret, encrypt_secret
-from mmn.services import agent_hub, events, github_library, guests, nodes
+from mmn.services import agent_hub, events, floor, github_library, guests, nodes
 from mmn.services.agent_hub import AgentError
 from mmn.services.github_library import GitHubError
 from mmn.services.nodes import NodeError
@@ -208,7 +208,7 @@ def deployment_out(d: Deployment, base_url: str = "") -> dict[str, Any]:
             "rollback": d.rollback, "mail_to": d.mail_to or [], "last_sha": d.last_sha, "last_status": d.last_status,
             "last_run_at": d.last_run_at.isoformat() if d.last_run_at else None,
             "webhook_url": f"{base_url.rstrip('/')}/api/hooks/github/{d.id}" if base_url else f"/api/hooks/github/{d.id}",
-            "created_by": d.created_by, "created_at": d.created_at.isoformat()}
+            "created_by": d.created_by, "created_at": d.created_at.isoformat(), **floor.signature_out(d)}
 
 
 def run_out(r: DeploymentRun) -> dict[str, Any]:

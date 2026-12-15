@@ -37,7 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from mmn.db import sessionmaker
 from mmn.models import AiApproval, ApiToken, Environment, NodeJob, Runbook, RunbookRun
-from mmn.services import events, tenancy
+from mmn.services import events, floor, tenancy
 
 log = logging.getLogger("mmn.runbooks")
 
@@ -185,7 +185,7 @@ def runbook_out(rb: Runbook, customer_name: str | None = None) -> dict[str, Any]
             "params": rb.params or [], "steps": rb.steps or [], "use_window": rb.use_window,
             "triggers": rb.triggers or [], "version": rb.version, "template": rb.template,
             "created_at": rb.created_at, "created_by": rb.created_by, "updated_at": rb.updated_at,
-            "updated_by": rb.updated_by}
+            "updated_by": rb.updated_by, **floor.signature_out(rb)}
 
 
 async def find_runbook(db: AsyncSession, ref: str) -> Runbook:
