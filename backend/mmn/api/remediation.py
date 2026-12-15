@@ -128,9 +128,14 @@ class RuleBody(BaseModel):
 
 async def _save(db: AsyncSession, r: RemediationRule | None, body: RuleBody, admin: User) -> RemediationRule:
     try:
-        return await remediation.save_rule(db, r, by=admin.username, **body.model_dump())
+        r = await remediation.save_rule(db, r, by=admin.username, **body.model_dump())
     except remediation.RemediationError as e:
         raise _bad(e) from e
+    # Security phase 0: signed by the admin who saved it. TODO(DevPiet): phase 1 (B) adds the passkey step-up.
+    from mmn.services import floor
+
+    floor.sign(r, admin.username)
+    return r
 
 
 @router.post("/rules", status_code=201)
@@ -212,6 +217,9 @@ async def add_preset(key: str, body: PresetBody, db: AsyncSession = Depends(get_
                                          local=body.local)
     except remediation.RemediationError as e:
         raise _bad(e) from e
+    from mmn.services import floor
+
+    floor.sign(r, admin.username)
     await db.commit()
     names, rbs = await remediation.lookups(db)
     return remediation.rule_out(r, names, rbs)

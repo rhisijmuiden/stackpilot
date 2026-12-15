@@ -614,10 +614,15 @@ async def _advance(run_id: str) -> None:  # noqa: C901 - one step machine, easie
                     continue
             # Placeholders (customer, nodes) decide which customer's policy applies; the run's own
             # customer always counts too.
+            # Security phase 0: a protected (floor) step only runs without approval when a person signed this
+            # runbook (and, for automatic recovery, the rule) with exactly the content that runs now.
+            from mmn.services import floor
+
             d = await gateway.decide(db, tool=tool, risk=risk,
                                      args={**args, **({"customer": run.customer_id} if run.customer_id
                                                       and spec.source != "hub" else {})},
-                                     token_id=run.token_id, token_customers=principal.customers)
+                                     token_id=run.token_id, token_customers=principal.customers,
+                                     floor_signed=await floor.run_signed(db, run))
             if d.action in ("paused", "block"):
                 st.update(status="failed", finished_at=now,
                           error=("blocked by policy: " if d.action == "block" else "refused: ")

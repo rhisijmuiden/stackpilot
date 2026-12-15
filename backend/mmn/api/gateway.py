@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mmn.api.deps import client_ip, current_user, require_admin
 from mmn.db import get_db
 from mmn.models import AiApproval, AiPolicy, ApiToken, AuditLog, Environment, Role, User
-from mmn.services import events, gateway, tenancy
+from mmn.services import events, floor, gateway, tenancy
 from mmn.services.audit import audit
 from mmn.services.settings_store import get_setting, set_setting
 
@@ -233,7 +233,11 @@ async def policies(db: AsyncSession = Depends(get_db), _: User = Depends(require
                    "policy": gateway.policy_out(by.get(("token", t.id)), "token", t.id)} for t in toks]
     return {"global": gateway.policy_out(by.get(("global", None)), "global"), "customers": customers_out,
             "tokens": tokens_out, "tools": gateway.catalog(), "risks": list(gateway.RISKS),
-            "actions": list(gateway.ACTIONS), "defaults": gateway.DEFAULT_RISKS}
+            "actions": list(gateway.ACTIONS), "defaults": gateway.DEFAULT_RISKS,
+            # Security phase 0: tools that always need a (signed) approval; an "allow" rule for them is dropped.
+            # floor: every protected tool, the conditional ones (run_scheduled_task, run_deployment) included.
+            "floor": sorted({*floor.floor_tool_names(), *floor.CONDITIONAL_FLOOR}),
+            "floor_conditional": sorted(floor.CONDITIONAL_FLOOR)}
 
 
 class PolicyIn(BaseModel):
