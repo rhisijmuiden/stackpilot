@@ -72,6 +72,18 @@ pauses all AI actions.
 - **Native and lightweight.** Python 3.13 (FastAPI), PostgreSQL 17 and Nginx on Debian 13, Go agents. No Docker.
 - **English and Dutch**, light and dark mode, in the RHIS house style.
 
+## Security
+
+For Stackpilot, a hijacked AI account looks exactly like you. So the AI never gets enough power to do damage on its
+own: every dangerous action (commands, deletes, the password vault, firewall changes, automation that runs later, and
+more) waits for an approval that **you sign with a passkey**, preferably a hardware key such as a YubiKey. The
+signature covers that one action with exactly those arguments and is checked again right before it runs. No policy,
+API, AI tool or admin token can loosen that list. AI connections are **locked** until you unlock them for a few hours
+with your passkey, and Stackpilot locks them by itself on decoys, rate limits or a reused sign-in. The **kill switch**
+can always be switched on (button, mail link, the AI itself, the server); switching it off needs your passkey and a
+waiting time. Locked out? Recovery codes, and `mmn-ctl security` as root on the server. See
+**[Security](https://rhisijmuiden.github.io/stackpilot/security/)** on the help site.
+
 ## Features
 
 | | |

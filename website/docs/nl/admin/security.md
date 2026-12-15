@@ -34,5 +34,7 @@ de app van de proxy ontvangt.
 - Agents gebruiken **mutual TLS** met certificaten van de eigen CA van Stackpilot en een vastgezette vingerafdruk. Bij de
   machines gaan geen poorten open. Een machine verwijderen blokkeert zijn certificaat meteen.
 - Elke AI-aanroep gaat langs scopes, klantgrenzen, beleid, goedkeuringen en de noodstop, en wordt vastgelegd.
+- Gevaarlijke acties vragen om een goedkeuring die je met je **passkey** ondertekent, AI-koppelingen staan op slot tot
+  je ze ontgrendelt, en de noodstop kan altijd aan. Zie [Beveiliging](../security/index.md).
 - Tools van andere MCP-servers worden pas doorgegeven nadat je ze geaccepteerd hebt, en weer ingetrokken als ze
   veranderen.

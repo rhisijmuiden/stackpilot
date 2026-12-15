@@ -73,6 +73,19 @@ AI-acties.
 - **Native en licht.** Python 3.13 (FastAPI), PostgreSQL 17 en Nginx op Debian 13, Go-agents. Geen Docker.
 - **Engels en Nederlands**, licht en donker thema, in de RHIS-huisstijl.
 
+## Beveiliging
+
+Voor Stackpilot ziet een gekaapt AI-account er precies hetzelfde uit als jij. Daarom krijgt de AI nooit genoeg macht om
+zelf schade te doen: elke gevaarlijke actie (commando's, verwijderen, de wachtwoordkluis, firewallwijzigingen,
+automatisering die later draait, en meer) wacht op een goedkeuring die **jij ondertekent met een passkey**, bij
+voorkeur een hardwaresleutel zoals een YubiKey. De handtekening geldt voor die ene actie met precies die argumenten en
+wordt vlak voor het uitvoeren opnieuw gecontroleerd. Geen beleid, API, AI-tool of beheerderstoken kan die lijst
+versoepelen. AI-koppelingen staan **op slot** tot je ze met je passkey een paar uur ontgrendelt, en Stackpilot
+vergrendelt ze zelf bij lokaas, limieten of een hergebruikte inlog. De **noodstop** kan altijd aan (knop, link in de
+mail, de AI zelf, de server); uitzetten vraagt om je passkey en een bedenktijd. Buitengesloten? Herstelcodes, en
+`mmn-ctl security` als root op de server. Zie **[Beveiliging](https://rhisijmuiden.github.io/stackpilot/nl/security/)**
+op de helpsite.
+
 ## Functies
 
 | | |

@@ -35,8 +35,9 @@ Open **AI gateway → Policies & tools → Policies & guardrails**. For every ri
 
 A call with `dry_run` counts as *read*, so the AI can always show you first what it would change.
 
-Some things **always** need a person, whatever the policy says: using a secret from the password vault and actions
-on Microsoft 365 users.
+Some things **always** need a person, whatever the policy says: the protected actions of the
+[floor](../security/index.md#what-is-protected-the-floor), such as every destructive tool, commands, the password vault,
+firewall changes and actions on Microsoft 365 users. A policy can block them, never allow them.
 
 ## Approvals
 
@@ -48,7 +49,9 @@ When a call needs approval:
 2. You get a **mail** and a notification in the app (the badge in the top bar).
 3. Open **AI gateway → Approvals**. The request shows the tool, who asked (which AI app or token, and which user), the
    customer, the target, why it needs approval and the exact arguments.
-4. Add a note if you like (the AI sees it) and click **Approve and run** or **Reject**.
+4. Add a note if you like (the AI sees it) and click **Approve with passkey** or **Reject**. Read the summary and the
+   arguments, not just the AI's explanation: see [Approving with your passkey](../security/approving.md).
+   (Before the first approver key exists the button is **Approve and run** and the approval is not signed.)
 5. After approval Stackpilot runs the call itself, with the rights of that connection. The AI reads the outcome.
 
 Requests that are not decided in time **expire** and nothing runs. How long the AI waits, when requests expire and who
@@ -56,8 +59,8 @@ gets mail is set under **AI gateway → Policies & tools → Policies & guardrai
 
 ## The kill switch
 
-**Pause all AI actions** (in the command center) stops every AI call that changes something, at once, until you
-resume. You can also pause one customer or one token.
+**Stop all AI** (in the command center) stops every AI call at once, reads too, until you resume with your passkey.
+See [Kill switch](../security/kill-switch.md). You can also pause one customer or one token.
 
 ## Seeing what happened
 

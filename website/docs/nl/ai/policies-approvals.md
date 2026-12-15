@@ -37,8 +37,9 @@ Open **AI-gateway → Beleid & tools → Beleid & guardrails**. Kies per risicon
 
 Een aanroep met `dry_run` telt als *lezen*, zodat de AI je altijd eerst kan laten zien wat hij zou wijzigen.
 
-Sommige dingen vragen **altijd** een mens, wat het beleid ook zegt: een geheim uit de wachtwoordkluis gebruiken en
-acties op Microsoft 365-gebruikers.
+Sommige dingen vragen **altijd** een mens, wat het beleid ook zegt: de beschermde acties van de
+[bodem](../security/index.md#wat-beschermd-is-de-bodem), zoals elke destructieve tool, commando's, de wachtwoordkluis,
+firewallwijzigingen en acties op Microsoft 365-gebruikers. Beleid kan ze blokkeren, nooit toestaan.
 
 ## Goedkeuringen
 
@@ -50,7 +51,10 @@ Als een aanroep goedkeuring nodig heeft:
 2. Krijg je een **mail** en een melding in de app (het getal in de bovenbalk).
 3. Open **AI-gateway → Goedkeuringen**. Het verzoek toont de tool, wie het vroeg (welke AI-app of welk token, en welke
    gebruiker), de klant, het doel, waarom goedkeuring nodig is en de precieze argumenten.
-4. Voeg eventueel een notitie toe (de AI ziet die) en klik op **Goedkeuren en uitvoeren** of **Afwijzen**.
+4. Voeg eventueel een notitie toe (de AI ziet die) en klik op **Goedkeuren met passkey** of **Afwijzen**. Lees de
+   samenvatting en de argumenten, niet alleen de uitleg van de AI: zie [Goedkeuren met je passkey](../security/approving.md).
+   (Zolang er nog geen goedkeurder-sleutel is, heet de knop **Goedkeuren en uitvoeren** en wordt de goedkeuring niet
+   ondertekend.)
 5. Na goedkeuring voert Stackpilot de aanroep zelf uit, met de rechten van die koppeling. De AI leest de uitkomst.
 
 Verzoeken waar niet op tijd over beslist is, **verlopen** en er gebeurt niets. Hoe lang de AI wacht, wanneer verzoeken
@@ -58,8 +62,8 @@ verlopen en wie mail krijgt, stel je in onder **AI-gateway → Beleid & tools �
 
 ## De noodstop
 
-**Alle AI-acties pauzeren** (in het commandocentrum) stopt in één keer elke AI-aanroep die iets wijzigt, tot je hervat.
-Je kunt ook één klant of één token pauzeren.
+**Stop alle AI** (in het commandocentrum) stopt in één keer elke AI-aanroep, ook lezen, tot je hervat met je passkey.
+Zie [Noodstop](../security/kill-switch.md). Je kunt ook één klant of één token pauzeren.
 
 ## Zien wat er gebeurd is
 
