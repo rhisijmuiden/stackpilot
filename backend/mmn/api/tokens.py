@@ -298,7 +298,8 @@ class TokenPatch(BaseModel):
 
 
 @router.patch("/{token_id}", dependencies=[Depends(require_stepup(
-    "token.update", when=lambda p: isinstance(p, dict) and p.get("read_while_locked") is True))])
+    # The same switch as /api/security/ai-connections/{id}/read-while-locked: signed by an approver.
+    "ai.read_while_locked", when=lambda p: not isinstance(p, dict) or p.get("read_while_locked") is not False))])
 async def patch_token(token_id: str, body: TokenPatch, request: Request, db: AsyncSession = Depends(get_db),
                       user: User = Depends(current_user)):
     """Security phase 1: may this AI connection still read while it is locked? Turning it on needs a step-up."""

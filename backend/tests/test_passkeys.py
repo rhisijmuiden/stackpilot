@@ -227,9 +227,9 @@ async def test_stepup(admin_client, passkey_env):
                         headers=await stepup(c, key, "token.create", {"name": "rwl", "scopes": ["read"]}, "POST",
                                              "/api/tokens"))).json()
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": True})
-    assert r.status_code == 403 and r.json()["detail"]["action"] == "token.update"
+    assert r.status_code == 403 and r.json()["detail"]["action"] == "ai.read_while_locked"
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": True},
-                      headers=await stepup(c, key, "token.update", {"read_while_locked": True}, "PATCH",
+                      headers=await stepup(c, key, "ai.read_while_locked", {"read_while_locked": True}, "PATCH",
                                          f"/api/tokens/{tok['id']}"))
     assert r.status_code == 200 and r.json()["read_while_locked"] is True
     r = await c.patch(f"/api/tokens/{tok['id']}", json={"read_while_locked": False})
@@ -353,6 +353,32 @@ async def test_strict_mode_needs_a_passkey_for_stepups(admin_client, passkey_env
         other.headers.update(csrf(other))
         r = await other.post("/api/runbooks", json={"name": "x", "steps": []})
         assert r.status_code == 403 and r.json()["detail"]["code"] == "no_passkey"
+    uid = next(u["id"] for u in (await c.get("/api/users")).json() if u["username"] == body["username"])
+    path = f"/api/users/{uid}"
+    assert (await c.delete(path, headers=await stepup(c, key, "user.delete", {}, "DELETE", path))).status_code == 204
+
+
+async def test_read_while_locked_needs_an_approver(admin_client, passkey_env):
+    """SecPiet review v0.34.0: PATCH /api/tokens/{id} {"read_while_locked": true} used the non-approver action
+    "token.update", so in strict mode a viewer with only a password (or a synced, non-approver passkey) could let
+    its locked AI connection read again. It is the same switch as /api/security/ai-connections/{id}/read-while-locked
+    (approver)."""
+    c, key = admin_client, SoftAuthenticator()
+    assert (await enroll(c, key)).status_code == 201  # approver: strict mode
+    body = {"username": "viewer-rwl", "password": "a long password 789", "role": "viewer"}
+    assert (await c.post("/api/users", json=body,
+                         headers=await stepup(c, key, "user.create", body, "POST", "/api/users"))).status_code == 201
+    async with new_client(c) as other:
+        r = await other.post("/api/auth/login", json={"username": body["username"], "password": body["password"]})
+        assert r.status_code == 200, r.text
+        other.headers.update(csrf(other))
+        r = await other.post("/api/tokens", json={"name": "viewer-ai", "scopes": ["read"]})
+        assert r.status_code == 201, r.text
+        tid = r.json()["id"]
+        r = await other.patch(f"/api/tokens/{tid}", json={"read_while_locked": True})
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "not_approver", r.text
+        # Switching it off needs nothing.
+        assert (await other.patch(f"/api/tokens/{tid}", json={"read_while_locked": False})).status_code == 200
     uid = next(u["id"] for u in (await c.get("/api/users")).json() if u["username"] == body["username"])
     path = f"/api/users/{uid}"
     assert (await c.delete(path, headers=await stepup(c, key, "user.delete", {}, "DELETE", path))).status_code == 204
