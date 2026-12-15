@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Segmented, Select, Switch, Textarea } from "@/components/ui/form";
+import { SignedBadge } from "@/components/security/SignedBadge";
 import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/misc";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { del, errorMessage, get, post, put } from "@/lib/api";
@@ -235,7 +236,7 @@ export function DeploymentsPage() {
               <tbody>
                 {q.data.map((d) => (
                   <Tr key={d.id}>
-                    <Td><Link to={`/deployments/${d.id}`} className="font-semibold hover:underline">{d.name}</Link></Td>
+                    <Td><Link to={`/deployments/${d.id}`} className="font-semibold hover:underline">{d.name}</Link><div className="mt-1"><SignedBadge s={d} /></div></Td>
                     <Td>
                       <div className="mono text-sm">{d.repo}</div>
                       <div className="flex items-center gap-1.5 text-xs text-muted"><GitBranch className="size-3" /> {d.branch} <Badge tone={d.channel === "prod" ? "accent" : "info"}>{d.channel === "prod" ? t("dep.prod") : t("dep.test")}</Badge></div>

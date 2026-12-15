@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Checkbox, Field, Input, Select, Switch, Textarea } from "@/components/ui/form";
+import { SignedBadge } from "@/components/security/SignedBadge";
 import { Alert, Badge, EmptyState, PageHeader, Spinner } from "@/components/ui/misc";
 import { Table, Td, Th, Tr } from "@/components/ui/table";
 import { del, errorMessage, get, post, put } from "@/lib/api";
@@ -294,7 +295,7 @@ export function TasksPage() {
               {list.data.tasks.map((x) => (
                 <Tr key={x.id}>
                   <Td>
-                    <div className="flex items-center gap-2 font-semibold">{x.name}{!x.enabled && <Badge>{t("tasks.paused")}</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-2 font-semibold">{x.name}{!x.enabled && <Badge>{t("tasks.paused")}</Badge>}{(x.kind === "custom_command" || x.kind === "pve_maintenance") && <SignedBadge s={x} />}</div>
                     <div className="text-xs text-muted">{t(`tasks.kind_${x.kind}`)} · {t(`tasks.scope_${x.targets.scope}`)}{x.options.snapshot && guestKind(x.kind, x.options) ? ` · ${t("tasks.with_snapshot")}` : ""}</div>
                   </Td>
                   <Td className="mono text-[12.5px]">{x.cron}</Td>

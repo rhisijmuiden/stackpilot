@@ -6926,6 +6926,12 @@
       "hours": "hours",
       "stepup_title": "Why a passkey?",
       "stepup_text": "Everything on this page weakens or strengthens the protection. That's why only someone with your passkey can change it, never an AI or a stolen session."
+    },
+    "signed": {
+      "by": "Signed by {{name}} on {{when}}",
+      "migration": "existing before v0.34",
+      "not": "Not signed — save again",
+      "not_hint": "Changed since it was signed: it does not run unattended until an admin saves it again (with a passkey)."
     }
   }
 }

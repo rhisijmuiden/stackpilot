@@ -6926,6 +6926,12 @@
       "hours": "uur",
       "stepup_title": "Waarom een passkey?",
       "stepup_text": "Alles op deze pagina maakt de beveiliging zwakker of sterker. Daarom kan alleen iemand met jouw passkey dit wijzigen, nooit een AI of een gestolen sessie."
+    },
+    "signed": {
+      "by": "Ondertekend door {{name}} op {{when}}",
+      "migration": "bestond al vóór v0.34",
+      "not": "Niet ondertekend — opnieuw opslaan",
+      "not_hint": "Gewijzigd sinds de ondertekening: dit draait niet zelfstandig tot een beheerder het opnieuw opslaat (met een passkey)."
     }
   }
 }
