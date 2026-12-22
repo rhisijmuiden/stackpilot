@@ -28,12 +28,29 @@ toont zijn toestand:
 - **Ontgrendeld tot 14:30** (bijvoorbeeld);
 - **Geblokkeerd: ...** als Stackpilot hem automatisch heeft vergrendeld (zie hieronder).
 
-Klik bij een koppeling op **Ontgrendel 4 uur**, of op **Alles ontgrendelen**, en bevestig met een
-goedkeurder-passkey. Na die tijd gaat de koppeling vanzelf weer op slot. **Nu vergrendelen** zet hem meteen op slot;
-daarvoor is geen passkey nodig.
+Klik bij een koppeling op **Ontgrendelen…**, of op **Alles ontgrendelen**. Kies hoe lang: van 30 minuten tot 12 uur,
+of **Tot…** een tijdstip naar keuze. Bevestig met een goedkeurder-passkey. Na die tijd gaat de koppeling vanzelf weer
+op slot. **Nu vergrendelen** zet hem meteen op slot; daarvoor is geen passkey nodig.
 
-Hoe lang *Ontgrendel* een koppeling openzet, stel je in onder **Instellingen → Beveiliging → Tijden**: standaard 4 uur,
-hooguit 12 uur. In een noodgeval kan de opdrachtregel op de server alle koppelingen ontgrendelen
+De duur die vooraf gekozen staat, is de standaard onder **Instellingen → Beveiliging → Tijden** (4 uur); langer dan het
+maximum daar (hooguit 12 uur) kan niet.
+
+### Tijdelijk commando's toestaan
+
+Commando's (`run_command`, `run_in_container`) staan op de [bodem](index.md): normaal vraagt elk commando je passkey,
+wat het beleid ook zegt. Voor een klus waarbij Claude veel commando's moet draaien, vink je in het
+ontgrendelvenster **Commando's toestaan** aan:
+
+- kies hoe lang (standaard 15 minuten tot 2 uur, nooit langer dan de ontgrendeling; het maximum staat onder
+  **Instellingen → Beveiliging → Tijden**);
+- kies voor welke klanten het geldt (of alle klanten).
+
+Binnen dat tijdvak volgen commando's op die klanten je beleid, zonder passkey per commando. Al het andere op de bodem
+(kluis, verwijderen, firewall, herstellen, ...) vraagt nog steeds elke keer je passkey. De koppeling toont het label
+**Commando's tot 15:00**. Het tijdvak stopt eerder als je de koppeling vergrendelt, als Stackpilot hem automatisch
+vergrendelt, of met de noodstop. Je passkey ondertekent de hele keuze (duur, klanten) en het auditlog bewaart hem.
+
+Houd het kort: wie deze AI-koppeling in dat tijdvak heeft, kan op die klanten commando's draaien als root/SYSTEM. In een noodgeval kan de opdrachtregel op de server alle koppelingen ontgrendelen
 (`mmn-ctl security unlock-ai`, zie [Herstel](recovery.md)).
 
 ## Lezen als vergrendeld
@@ -70,7 +87,7 @@ Een vergrendeling is een signaal. Zoek uit wat er gebeurde voordat je de koppeli
 
 1. Kijk in **AI-gateway → Sessies & audit** naar de laatste aanroepen van die koppeling, en in **Instellingen →
    Auditlog** naar de vergrendeling zelf (`security.token_locked`, `security.honeytoken`, `oauth.refresh_reuse`).
-2. Was jij het (een grote klus die een limiet raakte, per ongeluk afgewezen)? Klik op **Ontgrendel 4 uur** en bevestig
+2. Was jij het (een grote klus die een limiet raakte, per ongeluk afgewezen)? Klik op **Ontgrendelen…** en bevestig
    met je passkey. Dat heft de vergrendeling op.
 3. Kun je het niet verklaren, of raakte hij lokaas aan of is er een vermoedelijk gestolen inlog? Ontgrendel dan niet.
    Verwijder de koppeling onder **AI-gateway → Gekoppelde AI**, beveilig het account van die AI-app (wachtwoord,

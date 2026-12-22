@@ -28,11 +28,29 @@ shows its state:
 - **Unlocked until 14:30** (for example);
 - **Blocked: ...** when Stackpilot locked it automatically (see below).
 
-Click **Unlock 4 h** at a connection, or **Unlock all**, and confirm with an approver passkey. After that time the
-connection locks again by itself. **Lock now** locks it at once; that needs no passkey.
+Click **Unlock…** at a connection, or **Unlock all**. Choose how long: 30 minutes up to 12 hours, or **Until…** a time
+of your own. Confirm with an approver passkey. After that time the connection locks again by itself. **Lock now**
+locks it at once; that needs no passkey.
 
-How long *Unlock* opens a connection is set under **Settings → Security → Timing**: 4 hours by default, 12 hours at
-most. The command line on the server can unlock all connections in an emergency (`mmn-ctl security unlock-ai`, see
+The period you pick first is the default under **Settings → Security → Timing** (4 hours); the longest you can pick is
+the maximum there (12 hours at most).
+
+### Allowing commands for a while
+
+Commands (`run_command`, `run_in_container`) are on the [floor](index.md): normally every command asks your passkey,
+whatever the policy says. For a job where Claude has to run many commands, tick **Allow commands** in the unlock
+window:
+
+- choose how long (15 minutes up to 2 hours by default, never longer than the unlock; the maximum is under
+  **Settings → Security → Timing**);
+- choose the customers it applies to (or all customers).
+
+Within that window commands on those customers follow your policy, without a passkey per command. Everything else on
+the floor (vault, deleting, firewall, restores, ...) still asks your passkey every time. The connection shows the badge
+**Commands until 15:00**. The window ends early when you lock the connection, when Stackpilot locks it automatically,
+or with the kill switch. Your passkey signs the whole choice (period, customers), and the audit log keeps it.
+
+Keep it short: whoever has this AI connection during the window can run commands as root/SYSTEM on those customers. The command line on the server can unlock all connections in an emergency (`mmn-ctl security unlock-ai`, see
 [Recovery](recovery.md)).
 
 ## Reading while locked
@@ -66,7 +84,7 @@ A lock is a signal. Find out what happened before you open the connection again:
 
 1. Look in **AI gateway → Sessions & audit** at the last calls of that connection, and in **Settings → Audit log** for
    the lock itself (`security.token_locked`, `security.honeytoken`, `oauth.refresh_reuse`).
-2. Was it you (a big job that hit a limit, a rejection by mistake)? Click **Unlock 4 h** and confirm with your passkey.
+2. Was it you (a big job that hit a limit, a rejection by mistake)? Click **Unlock…** and confirm with your passkey.
    That lifts the lock.
 3. Can't you explain it, or did it touch a decoy or show a suspected stolen sign-in? Don't unlock. Remove the
    connection under **AI gateway → Connected AI**, secure the account of that AI app (password, two-factor, sessions),

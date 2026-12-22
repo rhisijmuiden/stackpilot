@@ -130,6 +130,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "admin_session_hours": 12,  # absolute session lifetime for admins
         "unlock_default_hours": 4,  # how long an AI connection stays unlocked
         "unlock_max_hours": 12,
+        "commands_max_minutes": 120,  # "allow commands" during an unlock lasts at most this long (5-240)
         "resume_delay_minutes": 10,  # cooling-off time before the kill switch goes off
         "mcp_allowed_networks": [],  # CIDRs allowed to reach /mcp; empty = no network binding
         "cimd_allowed_hosts": ["claude.ai", "claude.com"],  # CIMD client ids accepted without a registration window

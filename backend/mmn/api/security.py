@@ -405,7 +405,9 @@ def _connection_out(t: ApiToken, now: datetime) -> dict[str, Any]:
     return {"token_id": t.id, "name": t.name, "kind": t.kind, "username": t.user.username,
             "client": (t.last_client or {}).get("name") or None, "last_used_at": t.last_used_at,
             "locked": _locked(t, now), "unlocked_until": t.unlocked_until, "locked_reason": t.locked_reason,
-            "locked_at": t.locked_at, "read_while_locked": t.read_while_locked}
+            "locked_at": t.locked_at, "read_while_locked": t.read_while_locked,
+            "commands_until": t.commands_until if t.commands_until and t.commands_until > now and not _locked(t, now)
+            else None, "commands_customers": t.commands_customers}
 
 
 @router.get("/ai-connections")
@@ -419,14 +421,37 @@ async def ai_connections(db: AsyncSession = Depends(get_db), _: User = Depends(r
 class UnlockIn(BaseModel):
     token_ids: list[str] | Literal["all"]
     hours: int | None = Field(default=None, ge=1, le=12)  # never more than unlock_max_hours (1-12); the CLI on the server allows 24
+    # A period of the admin's own choice (wins over hours): from 5 minutes up to unlock_max_hours.
+    minutes: int | None = Field(default=None, ge=5, le=12 * 60)
+    # "Allow commands": run_command and run_in_container follow the policy without a passkey per call, for at most
+    # commands_minutes (capped by security.commands_max_minutes and the unlock), on these customers (None = all).
+    allow_commands: bool = False
+    commands_minutes: int | None = Field(default=None, ge=5, le=240)
+    command_customers: list[str] | None = Field(default=None, max_length=500)
 
 
 @router.post("/ai-connections/unlock", dependencies=[Depends(require_stepup("ai.unlock"))])
 async def unlock_connections(body: UnlockIn, request: Request, db: AsyncSession = Depends(get_db),
                              admin: User = Depends(require_admin)):
     cfg = await passkeys.security_settings(db)
-    hours = min(body.hours or int(cfg.get("unlock_default_hours") or 4), int(cfg.get("unlock_max_hours") or 12))
-    until = datetime.now(UTC) + timedelta(hours=hours)
+    max_minutes = int(cfg.get("unlock_max_hours") or 12) * 60
+    minutes = body.minutes or (body.hours or int(cfg.get("unlock_default_hours") or 4)) * 60
+    minutes = min(minutes, max_minutes)
+    hours = round(minutes / 60, 2)
+    now = datetime.now(UTC)
+    until = now + timedelta(minutes=minutes)
+    commands_until, commands_customers = None, None
+    if body.allow_commands:
+        cmax = max(5, min(int(cfg.get("commands_max_minutes") or 120), 240))
+        commands_until = min(until, now + timedelta(minutes=min(body.commands_minutes or cmax, cmax)))
+        if body.command_customers is not None:
+            from mmn.models import Environment
+
+            wanted = sorted(set(body.command_customers))
+            known = set((await db.execute(select(Environment.id).where(Environment.id.in_(wanted)))).scalars())
+            if not wanted or known != set(wanted):
+                raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="unknown_customer")
+            commands_customers = wanted
     q = select(ApiToken).where(ApiToken.revoked.is_(False))
     if body.token_ids != "all":
         q = q.where(ApiToken.id.in_(body.token_ids[:200]))
@@ -437,11 +462,14 @@ async def unlock_connections(body: UnlockIn, request: Request, db: AsyncSession 
     kept = [t for t in toks if t.locked_reason in STICKY_LOCKS]
     for t in done:
         t.unlocked_until, t.locked_reason, t.locked_at = until, None, None
-    await audit(db, "security.ai.unlock", user=admin, ip=client_ip(request), hours=hours,
+        t.commands_until, t.commands_customers = commands_until, commands_customers
+    await audit(db, "security.ai.unlock", user=admin, ip=client_ip(request), hours=hours, minutes=minutes,
+                commands_until=commands_until.isoformat() if commands_until else None,
+                command_customers=commands_customers,
                 tokens=[t.name for t in done][:50], still_locked=[t.name for t in kept][:50] or None)
     await db.commit()
     events.publish("security.changed", {})
-    return {"unlocked_until": until, "count": len(done),
+    return {"unlocked_until": until, "commands_until": commands_until, "count": len(done),
             "still_locked": [{"token_id": t.id, "name": t.name, "locked_reason": t.locked_reason} for t in kept]}
 
 
@@ -455,6 +483,7 @@ async def clear_lock(tid: str, request: Request, db: AsyncSession = Depends(get_
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="not_found")
     reason = t.locked_reason
     t.locked_reason, t.locked_at, t.unlocked_until = None, None, None
+    t.commands_until, t.commands_customers = None, None
     await audit(db, "security.ai.clear_lock", user=admin, target=t.name, ip=client_ip(request), reason=reason)
     await db.commit()
     events.publish("security.changed", {})
@@ -469,6 +498,7 @@ async def lock_connection(tid: str, request: Request, db: AsyncSession = Depends
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="not_found")
     now = datetime.now(UTC)
     t.unlocked_until, t.locked_reason, t.locked_at = None, "manual", now
+    t.commands_until, t.commands_customers = None, None
     await audit(db, "security.ai.lock", user=admin, target=t.name, ip=client_ip(request))
     await db.commit()
     events.publish("security.changed", {})
@@ -495,8 +525,8 @@ async def read_while_locked(tid: str, body: ReadWhileLockedIn, request: Request,
 
 # ------------------------------------------------------------------ settings and the registration window
 SETTINGS_FIELDS = ("hardware_approvers_only", "mcp_allowed_networks", "cimd_allowed_hosts", "limits",
-                   "unlock_default_hours", "unlock_max_hours", "resume_delay_minutes", "passkeys_required_for_admins",
-                   "admin_session_hours", "registration_open_until")
+                   "unlock_default_hours", "unlock_max_hours", "commands_max_minutes", "resume_delay_minutes",
+                   "passkeys_required_for_admins", "admin_session_hours", "registration_open_until")
 
 
 @router.get("/settings")
@@ -512,6 +542,7 @@ class SecuritySettingsIn(BaseModel):
     limits: dict[str, int] = Field(default_factory=dict)
     unlock_default_hours: int = Field(4, ge=1, le=12)
     unlock_max_hours: int = Field(12, ge=1, le=12)
+    commands_max_minutes: int = Field(120, ge=5, le=240)
     resume_delay_minutes: int = Field(10, ge=1, le=24 * 60)
 
     @field_validator("mcp_allowed_networks")

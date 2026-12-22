@@ -124,7 +124,7 @@ export function SecuritySettingsPage() {
   const set = (p: Partial<SecuritySettings>) => setF({ ...f, ...p });
   const setLimit = (k: keyof SecuritySettings["limits"], v: number) => setF({ ...f, limits: { ...f.limits, [k]: v } });
   const nums = [f.unlock_default_hours, f.unlock_max_hours, f.resume_delay_minutes, ...Object.values(f.limits)];
-  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_max_hours > 12 || f.unlock_default_hours > f.unlock_max_hours
+  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_max_hours > 12 || (f.commands_max_minutes ?? 120) < 5 || (f.commands_max_minutes ?? 120) > 240 || f.unlock_default_hours > f.unlock_max_hours
     || f.mcp_allowed_networks.some((c) => !validCidr(c)) || f.cimd_allowed_hosts.some((h) => !HOST.test(h));
   const presetActive = MCP_PRESET.every((c) => f.mcp_allowed_networks.includes(c));
 
@@ -188,6 +188,7 @@ export function SecuritySettingsPage() {
               <NumberField label={t("security.set.unlock_default")} hint={t("security.set.unlock_default_hint")} value={f.unlock_default_hours} onChange={(v) => set({ unlock_default_hours: v })} min={1} max={Math.min(f.unlock_max_hours || 12, 12)} unit={t("security.set.hours")} />
               <NumberField label={t("security.set.unlock_max")} hint={t("security.set.unlock_max_hint")} value={f.unlock_max_hours} onChange={(v) => set({ unlock_max_hours: v })} min={1} max={12} unit={t("security.set.hours")} />
               {f.unlock_default_hours > f.unlock_max_hours && <Alert tone="warning">{t("security.set.unlock_order")}</Alert>}
+              <NumberField label={t("security.set.commands_max")} hint={t("security.set.commands_max_hint")} value={f.commands_max_minutes ?? 120} onChange={(v) => set({ commands_max_minutes: v })} min={5} max={240} unit={t("security.set.minutes")} />
             </CardBody>
           </Card>
           <Alert tone="info" title={t("security.set.stepup_title")}>{t("security.set.stepup_text")}</Alert>

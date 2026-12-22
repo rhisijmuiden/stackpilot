@@ -170,6 +170,10 @@ class ApiToken(Base):
     read_while_locked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     locked_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
     locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # v0.34.1: commands (run_command, run_in_container) allowed by the policy without a passkey per call, until
+    # then, only on these customers (None = all). Set by an approver when unlocking; never longer than the unlock.
+    commands_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    commands_customers: Mapped[list[str] | None] = mapped_column(JsonType, nullable=True, default=None)
 
     user: Mapped[User] = relationship(lazy="joined")
 

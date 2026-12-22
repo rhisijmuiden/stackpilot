@@ -106,6 +106,30 @@ async def floor_check(db: AsyncSession, tool: str, risk: str, args: dict[str, An
     return floor_reason(tool, risk, args)
 
 
+# Tools that an approver may allow for a while when unlocking an AI connection ("allow commands"): within that
+# window they follow the policy instead of the floor. Everything else on the floor stays signed per call.
+COMMAND_TOOLS: frozenset[str] = frozenset({"run_command", "run_in_container"})
+
+
+async def commands_allowed(db: AsyncSession, tool: str, token_id: str | None, customer_ids: list[str]) -> bool:
+    """Whether this command call falls in a commands window that an approver opened with a passkey when unlocking
+    the token: still open, not locked, and every customer the call touches is in the window (a call whose
+    customers are unknown never is)."""
+    if tool not in COMMAND_TOOLS or not token_id or not customer_ids:
+        return False
+    from mmn.models import ApiToken
+
+    tok = await db.get(ApiToken, token_id)
+    now = datetime.now(UTC)
+    if tok is None or tok.revoked or tok.locked_reason or tok.commands_until is None or tok.commands_until <= now:
+        return False
+    if tok.unlocked_until is None or tok.unlocked_until <= now:
+        return False
+    if tok.commands_customers is None:
+        return True
+    return set(customer_ids) <= set(tok.commands_customers)
+
+
 def is_floor_tool(name: str) -> bool:
     """Whether a policy rule ``allow`` for this tool name is meaningless (and dropped). Conditional tools are
     not counted: an allow rule still applies to their unprotected cases."""
@@ -344,6 +368,7 @@ async def lock_token(db: AsyncSession, token_id: str, reason: str, *, revoke_fam
     if first:
         tok.locked_reason, tok.locked_at = reason[:32], now
     tok.unlocked_until = None
+    tok.commands_until, tok.commands_customers = None, None
     if revoke_family:
         q = update(ApiToken).values(revoked=True, refresh_hash=None)
         if tok.refresh_family:

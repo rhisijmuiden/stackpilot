@@ -39,6 +39,7 @@ export interface SecuritySettings {
   limits: SecurityLimits;
   unlock_default_hours: number;
   unlock_max_hours: number;
+  commands_max_minutes?: number;
   resume_delay_minutes: number;
 }
 
@@ -54,6 +55,9 @@ export interface AiConnectionLock {
   read_while_locked: boolean;
   locked_reason: string | null;
   locked_at: string | null;
+  /** "Allow commands" window of the current unlock (null = commands need a passkey per call). */
+  commands_until?: string | null;
+  commands_customers?: string[] | null;
 }
 
 export const SECURITY_KEYS = ["security-status", "security-settings", "ai-locks", "passkeys", "gateway-status", "gateway-overview", "tokens", "connections"];

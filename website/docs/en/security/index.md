@@ -45,7 +45,7 @@ These actions always need an approval signed with an approver passkey, whatever 
 | Area | Actions |
 | --- | --- |
 | Everything destructive | Every tool with risk level **destructive** (commands, deletes, reboots, restores, ...) |
-| Running code | `run_command`, `run_in_container`, `install_community_script`, `run_scheduled_task` (for tasks with a custom command), `run_deployment` (when the deployment is not signed or changed since) |
+| Running code | `run_command`, `run_in_container` (unless you [allowed commands for a while](ai-connections.md#allowing-commands-for-a-while) when unlocking), `install_community_script`, `run_scheduled_task` (for tasks with a custom command), `run_deployment` (when the deployment is not signed or changed since) |
 | Automation that runs later | `save_scheduled_task`, `save_deployment`, `save_runbook`, `save_remediation_rule` |
 | Data | `copy_data`, `restore_files` |
 | Password vault | `reveal_credential`, `run_with_credential`, `save_credential` |

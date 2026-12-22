@@ -540,7 +540,8 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
         results.append(("approve", {"code": "m365", "params": {"tool": tool}}))
     # Security phase 0: the hard floor comes after every policy layer. A policy can make a protected tool
     # "block", never "allow".
-    if not floor_signed and (fr := await floor.floor_check(db, tool, risk, args)) is not None:
+    if not floor_signed and (fr := await floor.floor_check(db, tool, risk, args)) is not None \
+            and not await floor.commands_allowed(db, tool, token_id, [c[0] for c in d.customers]):
         results.append(("approve", fr))
     d.action = _strictest(*(a for a, _ in results))
     if d.action != "allow":

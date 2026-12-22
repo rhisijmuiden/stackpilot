@@ -349,7 +349,10 @@ def _issue(db: AsyncSession, user_id: str, client: OAuthClient, scopes: list[str
                     unlocked_until=old.unlocked_until if old is not None else None,
                     read_while_locked=bool(old.read_while_locked) if old is not None else False,
                     locked_reason=old.locked_reason if old is not None else None,
-                    locked_at=old.locked_at if old is not None else None))
+                    locked_at=old.locked_at if old is not None else None,
+                    commands_until=old.commands_until if old is not None else None,
+                    commands_customers=list(old.commands_customers) if old is not None and old.commands_customers
+                    is not None else None))
     return {"access_token": access, "token_type": "Bearer", "expires_in": int(ACCESS_TTL.total_seconds()),
             "refresh_token": refresh, "scope": " ".join(scopes)}
 

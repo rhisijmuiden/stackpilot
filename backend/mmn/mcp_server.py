@@ -4292,6 +4292,9 @@ async def get_security_status() -> dict:
             "locked": locked, "locked_reason": tok.locked_reason if tok else None,
             "unlocked_until": tok.unlocked_until if tok is not None and unlocked else None,
             "read_while_locked": bool(tok.read_while_locked) if tok else False, "strict": strict,
+            "commands_until": tok.commands_until if tok is not None and unlocked and tok.commands_until
+            and tok.commands_until > now and not tok.locked_reason else None,
+            "commands_customers": tok.commands_customers if tok is not None and tok.commands_until else None,
             "kill_switch": floor.kill_switch_active(sec), "kill_switch_note": sec.get("kill_switch_note") or None,
         })
 

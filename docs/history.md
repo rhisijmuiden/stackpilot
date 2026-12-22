@@ -310,3 +310,8 @@ name (an agent cannot take over another machine's name). A name or host name tha
 by the tools ("use its id") instead of guessed. The new MCP tool `rename_node` changes a
 display name (empty: back to the host name), tools find a machine by its host name too, and an empty name in the web
 interface also means "use the host name". No agent update is needed.
+
+**v0.34.1**: unlocking an AI connection for a period of your own choice (30 minutes up to 12 hours, or until a time),
+and an optional "Allow commands" window when unlocking: `run_command` and `run_in_container` then follow the policy
+without a passkey per command, for at most 2 hours and only on the chosen customers. The rest of the floor stays signed
+per call.

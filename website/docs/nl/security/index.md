@@ -46,7 +46,7 @@ zegt:
 | Gebied | Acties |
 | --- | --- |
 | Alles wat destructief is | Elke tool met risiconiveau **destructief** (commando's, verwijderen, herstarten, terugzetten, ...) |
-| Code uitvoeren | `run_command`, `run_in_container`, `install_community_script`, `run_scheduled_task` (bij taken met een eigen commando), `run_deployment` (als de deployment niet ondertekend is of sindsdien gewijzigd) |
+| Code uitvoeren | `run_command`, `run_in_container` (tenzij je bij ontgrendelen [tijdelijk commando's toestond](ai-connections.md#tijdelijk-commandos-toestaan)), `install_community_script`, `run_scheduled_task` (bij taken met een eigen commando), `run_deployment` (als de deployment niet ondertekend is of sindsdien gewijzigd) |
 | Automatisering die later draait | `save_scheduled_task`, `save_deployment`, `save_runbook`, `save_remediation_rule` |
 | Gegevens | `copy_data`, `restore_files` |
 | Wachtwoordkluis | `reveal_credential`, `run_with_credential`, `save_credential` |
