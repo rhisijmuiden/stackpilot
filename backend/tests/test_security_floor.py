@@ -616,3 +616,64 @@ async def test_strict_mode_without_the_table():
         assert await floor.strict_mode(db) is False
         await db.execute(__import__("sqlalchemy").text("SELECT 1"))  # the transaction still works
     floor.reset_strict_cache()
+
+
+# ------------------------------------------------------------------ v0.34.1: commands window of an unlock
+async def test_commands_window_lets_commands_follow_the_policy(admin_client, with_floor):
+    from mmn.models import ApiToken, Environment
+
+    c = admin_client
+    _, tid = await _token(c, "claude-commands", ["read", "nodes"])
+    async with sessionmaker()() as db:
+        envs = list((await db.execute(gateway.select(Environment).limit(2))).scalars())
+    if len(envs) < 2:
+        for n in ("cmdwin-a", "cmdwin-b"):
+            assert (await c.post("/api/customers", json={"name": n})).status_code in (200, 201)
+        async with sessionmaker()() as db:
+            envs = list((await db.execute(gateway.select(Environment).limit(2))).scalars())
+    a, b = envs[0].id, envs[1].id
+
+    async def decide(tool, customers):
+        import mmn.mcp_server  # noqa: F401
+
+        async with sessionmaker()() as db:
+            return await gateway.decide(db, tool=tool, risk="destructive", args={"customer": customers},
+                                        token_id=tid, token_customers=None)
+
+    async def window(minutes, customers, unlocked=True, locked_reason=None):
+        now = datetime.now(UTC)
+        async with sessionmaker()() as db:
+            t = await db.get(ApiToken, tid)
+            t.unlocked_until = now + timedelta(hours=1) if unlocked else None
+            t.commands_until = now + timedelta(minutes=minutes) if minutes else None
+            t.commands_customers, t.locked_reason = customers, locked_reason
+            await db.commit()
+
+    # No window: the floor asks a signature, whatever the policy says.
+    await window(0, None)
+    assert (await decide("run_command", a)).action == "approve"
+    # An open window: commands follow the policy (the test policy allows destructive tools).
+    await window(30, None)
+    assert (await decide("run_command", a)).action == "allow"
+    assert (await decide("run_in_container", a)).action == "allow"
+    # Never anything else on the floor.
+    assert (await decide("reveal_credential", a)).action == "approve"
+    assert (await decide("delete_guest", a)).action == "approve"
+    # Only on the customers of the window.
+    await window(30, [a])
+    assert (await decide("run_command", a)).action == "allow"
+    assert (await decide("run_command", b)).action == "approve"
+    # Expired, locked or a closed unlock: back to the floor.
+    await window(-1, None)
+    assert (await decide("run_command", a)).action == "approve"
+    await window(30, None, unlocked=False)
+    assert (await decide("run_command", a)).action == "approve"
+    await window(30, None, locked_reason="manual")
+    assert (await decide("run_command", a)).action == "approve"
+    # The kill switch still wins.
+    await window(30, None)
+    await _security(kill_switch=True)
+    try:
+        assert (await decide("run_command", a)).action == "paused"
+    finally:
+        await kill_switch_off()

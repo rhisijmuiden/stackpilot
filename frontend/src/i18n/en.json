@@ -6969,13 +6969,45 @@
       "minutes": "minutes",
       "hours": "hours",
       "stepup_title": "Why a passkey?",
-      "stepup_text": "Everything on this page weakens or strengthens the protection. That's why only someone with your passkey can change it, never an AI or a stolen session."
+      "stepup_text": "Everything on this page weakens or strengthens the protection. That's why only someone with your passkey can change it, never an AI or a stolen session.",
+      "commands_max": "Allow commands for at most",
+      "commands_max_hint": "How long \"Allow commands\" can last when unlocking (5–240 minutes)."
     },
     "signed": {
       "by": "Signed by {{name}} on {{when}}",
       "migration": "existing before v0.34",
       "not": "Not signed — an approver must save it",
       "not_hint": "Not signed (changed since, or saved without an approver passkey): it does not run unattended until an admin saves it with an approver passkey."
+    },
+    "unlock": {
+      "button": "Unlock…",
+      "named": "Unlock {{name}}",
+      "title": "Unlock {{name}}",
+      "title_all": "Unlock all AI connections",
+      "desc": "Choose how long the AI connection may work. You confirm with your passkey; locking again is one click.",
+      "how_long": "How long",
+      "how_long_hint": "At most {{max}} (Settings → Security).",
+      "until": "Until…",
+      "until_time": "Unlock until this time",
+      "lasts": "That is {{duration}} from now.",
+      "too_long": "That is longer than the maximum of {{max}}.",
+      "too_short": "At least 5 minutes.",
+      "submit": "Unlock for {{duration}}",
+      "min_one": "{{count}} min",
+      "min_other": "{{count}} min",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "hours_min": "{{h}} h {{m}} min",
+      "allow_commands": "Allow commands",
+      "allow_commands_hint": "Commands (run_command, run_in_container) then follow your policy, without a passkey per command. Vault, deleting, firewall and other protected actions still ask your passkey every time.",
+      "commands_warning": "Anyone who has this AI connection during this window can run commands as root/SYSTEM on the chosen customers. Keep it short.",
+      "commands_for": "Commands allowed for",
+      "commands_for_hint": "At most {{max}} and never longer than the unlock.",
+      "commands_customers": "On which customers",
+      "some_customers": "Chosen customers",
+      "all_customers": "All customers",
+      "pick_customer": "Pick at least one customer.",
+      "commands_badge": "Commands until {{time}}"
     }
   }
 }

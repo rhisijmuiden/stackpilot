@@ -263,6 +263,38 @@ async def test_stepup(admin_client, passkey_env):
                      headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
     assert r.json()["count"] == 1
 
+    # A period of one's own choice, in minutes, capped at unlock_max_hours.
+    from datetime import timedelta
+
+    for minutes, expect in ((90, 90), (12 * 60, 12 * 60)):
+        body = {"token_ids": [tok["id"]], "minutes": minutes}
+        r = await c.post("/api/security/ai-connections/unlock", json=body,
+                         headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+        until = datetime.fromisoformat(r.json()["unlocked_until"])
+        assert r.status_code == 200 and abs(until - datetime.now(UTC) - timedelta(minutes=expect)) < timedelta(minutes=1)
+    # "Allow commands": at most commands_max_minutes (120) and never longer than the unlock itself.
+    body = {"token_ids": [tok["id"]], "minutes": 60, "allow_commands": True, "commands_minutes": 240}
+    r = await c.post("/api/security/ai-connections/unlock", json=body,
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+    assert r.status_code == 200
+    assert datetime.fromisoformat(r.json()["commands_until"]) <= datetime.fromisoformat(r.json()["unlocked_until"])
+    conn = next(x for x in (await c.get("/api/security/ai-connections")).json() if x["token_id"] == tok["id"])
+    assert conn["commands_until"] is not None and conn["commands_customers"] is None
+    body = {"token_ids": [tok["id"]], "minutes": 600, "allow_commands": True}
+    r = await c.post("/api/security/ai-connections/unlock", json=body,
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+    cu = datetime.fromisoformat(r.json()["commands_until"])
+    assert abs(cu - datetime.now(UTC) - timedelta(minutes=120)) < timedelta(minutes=1)
+    body = {"token_ids": [tok["id"]], "allow_commands": True, "command_customers": ["nope"]}
+    r = await c.post("/api/security/ai-connections/unlock", json=body,
+                     headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
+    assert r.status_code == 422
+    r = await c.post(f"/api/security/ai-connections/{tok['id']}/lock")
+    assert r.json()["commands_until"] is None
+    body = {"token_ids": [tok["id"]], "minutes": 2}
+    r = await c.post("/api/security/ai-connections/unlock", json=body)
+    assert r.status_code in (403, 422)
+
     # The vault: a passkey replaces the password.
     r = await c.post("/api/vault/unlock", json={"password": ADMIN["password"]})
     assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"

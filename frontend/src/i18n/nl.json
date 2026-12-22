@@ -6969,13 +6969,45 @@
       "minutes": "minuten",
       "hours": "uur",
       "stepup_title": "Waarom een passkey?",
-      "stepup_text": "Alles op deze pagina maakt de beveiliging zwakker of sterker. Daarom kan alleen iemand met jouw passkey dit wijzigen, nooit een AI of een gestolen sessie."
+      "stepup_text": "Alles op deze pagina maakt de beveiliging zwakker of sterker. Daarom kan alleen iemand met jouw passkey dit wijzigen, nooit een AI of een gestolen sessie.",
+      "commands_max": "Commando's toestaan voor maximaal",
+      "commands_max_hint": "Hoe lang \"Commando's toestaan\" bij ontgrendelen mag duren (5–240 minuten)."
     },
     "signed": {
       "by": "Ondertekend door {{name}} op {{when}}",
       "migration": "bestond al vóór v0.34",
       "not": "Niet ondertekend — een goedkeurder moet opslaan",
       "not_hint": "Niet ondertekend (gewijzigd, of opgeslagen zonder goedkeurder-passkey): dit draait niet zelfstandig tot een beheerder het opslaat met een goedkeurder-passkey."
+    },
+    "unlock": {
+      "button": "Ontgrendelen…",
+      "named": "{{name}} ontgrendelen",
+      "title": "{{name}} ontgrendelen",
+      "title_all": "Alle AI-koppelingen ontgrendelen",
+      "desc": "Kies hoe lang de AI-koppeling mag werken. Je bevestigt met je passkey; weer vergrendelen is één klik.",
+      "how_long": "Hoe lang",
+      "how_long_hint": "Maximaal {{max}} (Instellingen → Beveiliging).",
+      "until": "Tot…",
+      "until_time": "Ontgrendelen tot dit tijdstip",
+      "lasts": "Dat is {{duration}} vanaf nu.",
+      "too_long": "Dat is langer dan het maximum van {{max}}.",
+      "too_short": "Minimaal 5 minuten.",
+      "submit": "Ontgrendel {{duration}}",
+      "min_one": "{{count}} min",
+      "min_other": "{{count}} min",
+      "hours_one": "{{count}} uur",
+      "hours_other": "{{count}} uur",
+      "hours_min": "{{h}} uur {{m}} min",
+      "allow_commands": "Commando's toestaan",
+      "allow_commands_hint": "Commando's (run_command, run_in_container) volgen dan je beleid, zonder passkey per commando. Kluis, verwijderen, firewall en andere beschermde acties vragen nog steeds elke keer je passkey.",
+      "commands_warning": "Wie deze AI-koppeling in dit tijdvak heeft, kan op de gekozen klanten commando's draaien als root/SYSTEM. Houd het kort.",
+      "commands_for": "Commando's toegestaan voor",
+      "commands_for_hint": "Maximaal {{max}} en nooit langer dan de ontgrendeling.",
+      "commands_customers": "Op welke klanten",
+      "some_customers": "Gekozen klanten",
+      "all_customers": "Alle klanten",
+      "pick_customer": "Kies minstens één klant.",
+      "commands_badge": "Commando's tot {{time}}"
     }
   }
 }
