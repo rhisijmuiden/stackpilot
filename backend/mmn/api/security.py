@@ -420,13 +420,14 @@ async def ai_connections(db: AsyncSession = Depends(get_db), _: User = Depends(r
 
 class UnlockIn(BaseModel):
     token_ids: list[str] | Literal["all"]
-    hours: int | None = Field(default=None, ge=1, le=12)  # never more than unlock_max_hours (1-12); the CLI on the server allows 24
+    hours: int | None = Field(default=None, ge=1, le=24)  # never more than unlock_max_hours (1-24)
     # A period of the admin's own choice (wins over hours): from 5 minutes up to unlock_max_hours.
-    minutes: int | None = Field(default=None, ge=5, le=12 * 60)
-    # "Allow commands": run_command and run_in_container follow the policy without a passkey per call, for at most
-    # commands_minutes (capped by security.commands_max_minutes and the unlock), on these customers (None = all).
+    minutes: int | None = Field(default=None, ge=5, le=24 * 60)
+    # Work session ("allow_commands", the v0.34.1 name): the protected actions follow the policy without a passkey per
+    # call (see floor.commands_allowed), for at most commands_minutes (capped by security.commands_max_minutes and
+    # the unlock; by default the whole unlock), on these customers (None = all).
     allow_commands: bool = False
-    commands_minutes: int | None = Field(default=None, ge=5, le=240)
+    commands_minutes: int | None = Field(default=None, ge=5, le=24 * 60)
     command_customers: list[str] | None = Field(default=None, max_length=500)
 
 
@@ -434,7 +435,7 @@ class UnlockIn(BaseModel):
 async def unlock_connections(body: UnlockIn, request: Request, db: AsyncSession = Depends(get_db),
                              admin: User = Depends(require_admin)):
     cfg = await passkeys.security_settings(db)
-    max_minutes = int(cfg.get("unlock_max_hours") or 12) * 60
+    max_minutes = min(int(cfg.get("unlock_max_hours") or 24), 24) * 60
     minutes = body.minutes or (body.hours or int(cfg.get("unlock_default_hours") or 4)) * 60
     minutes = min(minutes, max_minutes)
     hours = round(minutes / 60, 2)
@@ -442,7 +443,7 @@ async def unlock_connections(body: UnlockIn, request: Request, db: AsyncSession 
     until = now + timedelta(minutes=minutes)
     commands_until, commands_customers = None, None
     if body.allow_commands:
-        cmax = max(5, min(int(cfg.get("commands_max_minutes") or 120), 240))
+        cmax = max(5, min(int(cfg.get("commands_max_minutes") or 1440), 1440))
         commands_until = min(until, now + timedelta(minutes=min(body.commands_minutes or cmax, cmax)))
         if body.command_customers is not None:
             from mmn.models import Environment
@@ -525,7 +526,8 @@ async def read_while_locked(tid: str, body: ReadWhileLockedIn, request: Request,
 
 # ------------------------------------------------------------------ settings and the registration window
 SETTINGS_FIELDS = ("hardware_approvers_only", "mcp_allowed_networks", "cimd_allowed_hosts", "limits",
-                   "unlock_default_hours", "unlock_max_hours", "commands_max_minutes", "resume_delay_minutes",
+                   "unlock_default_hours", "unlock_max_hours", "commands_max_minutes", "session_keep", "stepup_grace_minutes",
+                   "resume_delay_minutes",
                    "passkeys_required_for_admins", "admin_session_hours", "registration_open_until")
 
 
@@ -540,9 +542,11 @@ class SecuritySettingsIn(BaseModel):
     mcp_allowed_networks: list[str] = Field(default_factory=list, max_length=100)
     cimd_allowed_hosts: list[str] = Field(default_factory=lambda: ["claude.ai", "claude.com"], max_length=50)
     limits: dict[str, int] = Field(default_factory=dict)
-    unlock_default_hours: int = Field(4, ge=1, le=12)
-    unlock_max_hours: int = Field(12, ge=1, le=12)
-    commands_max_minutes: int = Field(120, ge=5, le=240)
+    unlock_default_hours: int = Field(24, ge=1, le=24)
+    unlock_max_hours: int = Field(24, ge=1, le=24)
+    commands_max_minutes: int = Field(1440, ge=5, le=24 * 60)
+    session_keep: list[Literal["vault", "doors", "m365", "automation", "stackpilot"]] = Field(default_factory=list)
+    stepup_grace_minutes: int = Field(1440, ge=0, le=24 * 60)
     resume_delay_minutes: int = Field(10, ge=1, le=24 * 60)
 
     @field_validator("mcp_allowed_networks")

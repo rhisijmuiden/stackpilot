@@ -106,16 +106,37 @@ async def floor_check(db: AsyncSession, tool: str, risk: str, args: dict[str, An
     return floor_reason(tool, risk, args)
 
 
-# Tools that an approver may allow for a while when unlocking an AI connection ("allow commands"): within that
-# window they follow the policy instead of the floor. Everything else on the floor stays signed per call.
+# Work session: when an approver unlocks an AI connection with a passkey, the protected tools follow the policy for
+# the chosen period and customers, so one passkey covers the session. The admin can keep a passkey per action for
+# some kinds (security.session_keep, changed only with a passkey step-up "security.settings"); by default none.
+SESSION_KEEP: dict[str, frozenset[str]] = {
+    "vault": frozenset({"reveal_credential", "run_with_credential", "save_credential"}),
+    "doors": frozenset({"unlock_door", "set_door_lock_rule"}),
+    "m365": frozenset({"m365_user_action"}),
+    # automation that keeps running after the session
+    "automation": frozenset({"save_scheduled_task", "save_deployment", "save_runbook", "save_remediation_rule"}),
+    # Stackpilot itself: new agents, its mail, customer notices, its own code and the agents' code
+    "stackpilot": frozenset({"create_pairing_code", "update_mail_settings", "update_customer_notifications",
+                             "set_update_channel", "install_update", "update_node_agent"}),
+}
+SESSION_KEEP_TOOLS: frozenset[str] = frozenset().union(*SESSION_KEEP.values())
+# Kept for v0.34.1 callers: the tools the old "allow commands" window covered.
 COMMAND_TOOLS: frozenset[str] = frozenset({"run_command", "run_in_container"})
 
 
+async def session_covers(db: AsyncSession, tool: str) -> bool:
+    """Whether a work session may let this protected tool follow the policy (not on a kept kind)."""
+    from mmn.services.passkeys import security_settings
+
+    keep = (await security_settings(db)).get("session_keep") or []
+    return not any(tool in SESSION_KEEP.get(k, ()) for k in keep)
+
+
 async def commands_allowed(db: AsyncSession, tool: str, token_id: str | None, customer_ids: list[str]) -> bool:
-    """Whether this command call falls in a commands window that an approver opened with a passkey when unlocking
-    the token: still open, not locked, and every customer the call touches is in the window (a call whose
-    customers are unknown never is)."""
-    if tool not in COMMAND_TOOLS or not token_id or not customer_ids:
+    """Whether this call falls in a work session that an approver opened with a passkey when unlocking the token
+    (stored as commands_until / commands_customers): still open, not locked, the tool is not of a kept kind, and
+    every customer the call touches is in the session (a call whose customers are unknown never is)."""
+    if not token_id or not customer_ids:
         return False
     from mmn.models import ApiToken
 
@@ -125,9 +146,9 @@ async def commands_allowed(db: AsyncSession, tool: str, token_id: str | None, cu
         return False
     if tok.unlocked_until is None or tok.unlocked_until <= now:
         return False
-    if tok.commands_customers is None:
-        return True
-    return set(customer_ids) <= set(tok.commands_customers)
+    if tok.commands_customers is not None and not set(customer_ids) <= set(tok.commands_customers):
+        return False
+    return await session_covers(db, tool)
 
 
 def is_floor_tool(name: str) -> bool:

@@ -108,8 +108,9 @@ Op de inlogpagina heb je twee manieren:
 - Of vul je gebruikersnaam en wachtwoord in. Heb je een passkey, dan zie je daarna **Nog één stap**: klik op
   **Bevestigen met passkey**.
 
-Een sessie van een beheerder duurt hooguit 12 uur en *Ingelogd blijven* geldt niet voor beheerders: je logt minstens
-één keer per dag in met je sleutel.
+Een sessie van een beheerder duurt hooguit 24 uur en *Ingelogd blijven* geldt niet voor beheerders: je logt minstens
+één keer per dag in met je sleutel. Inloggen met een goedkeurder-passkey telt meteen als de [ene passkey](ai-connections.md#een-passkey-in-de-app)
+voor de beschermde acties van die inlog.
 
 ## Een beschermde wijziging bevestigen
 

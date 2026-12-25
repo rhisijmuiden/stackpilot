@@ -80,8 +80,15 @@ Goedgekeurde acties tellen niet mee voor de limieten.
 | Instelling | Standaard | |
 | --- | --- | --- |
 | **Bedenktijd na hervatten** | 10 minuten | Na de [noodstop](kill-switch.md) gaat AI pas na deze tijd weer aan. Tussendoor kun je annuleren. |
-| **Ontgrendelen voor (standaard)** | 4 uur | Hoe lang *Ontgrendel* een AI-koppeling openzet. |
-| **Ontgrendelen voor maximaal** | 12 uur | Het langst dat een AI-koppeling ontgrendeld kan blijven (12 uur is ook de bovengrens). |
+| **Ontgrendelen voor (standaard)** | 24 uur | Hoe lang *Ontgrendel* een AI-koppeling openzet. |
+| **Ontgrendelen voor maximaal** | 24 uur | Het langst dat een AI-koppeling ontgrendeld kan blijven (24 uur is ook de bovengrens). |
+| **Werksessie duurt maximaal** | 1440 minuten | Grens voor de [werksessie](ai-connections.md#werksessie-een-passkey-voor-de-hele-ontgrendeling); nooit langer dan de ontgrendeling. |
+| **Eén passkey geldt in je sessie voor** | 1440 minuten | Na een goedkeurder-passkey hebben de andere beschermde acties van die inlog geen nieuwe nodig ([meer](ai-connections.md#een-passkey-in-de-app)). 0 = passkey per actie. |
+
+## Passkey per actie houden
+
+Soorten die tijdens een werksessie toch elke keer je passkey vragen: kluis, deuren, Microsoft 365-accounts, blijvende
+automatisering en Stackpilot zelf. Standaard staat niets aan: één passkey dekt de hele ontgrendeling.
 
 ## Wat niet op deze pagina staat
 

@@ -65,6 +65,17 @@ APPROVER_ACTIONS = frozenset({
     "node.reboot", "node.updates", "network.apply", "snapshot.delete", "door.action", "m365.action",
     "device.power", "config.delete",
 })
+# Step-up grace: an approver passkey in a browser session (for any step-up, the unlock of AI connections too)
+# covers the following step-ups of that session for security.stepup_grace_minutes (0 = off; the session's own
+# absolute lifetime still ends it). These always need a passkey of their own: the kill switch, unlocking and the
+# policy of AI connections, passkeys, users, tokens and security settings, and every save that signs automation
+# (the signature has to come from the passkey itself).
+GRACE_EXCLUDED = frozenset({
+    "killswitch.off", "ai.unlock", "ai.clear_lock", "ai.policy", "ai.settings", "ai.read_while_locked",
+    "passkey.add_approver", "passkey.remove", "security.settings", "oauth.registration", "settings.base_url",
+    "user.create", "user.update", "user.delete", "token.create", "token.change",
+    "task.save", "deployment.save", "runbook.save", "remediation.save",
+})
 # Saves that sign an automatic action: any passkey may save, but the content is only signed (and so only runs
 # unattended) when the step-up came from an approver passkey (see floor.sign_saved).
 SIGNING_ACTIONS = frozenset({"task.save", "deployment.save", "runbook.save", "remediation.save"})
@@ -416,6 +427,9 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
           and row.expires_at >= datetime.now(UTC) and (row.payload or {}).get("action") == action
           and row.action_hash == ahash and (not approver or (row.payload or {}).get("approver")))
     if not ok:
+        if _in_grace(sess, action):
+            request.state.stepup_approver = False
+            return False
         raise StepUpRequired("stepup_required", 403, action=action, payload=payload, method=method, path=path,
                              approver=approver)
     # Conditional UPDATE: of two requests racing with one token, only one gets it.
@@ -424,10 +438,21 @@ async def check_stepup(db: AsyncSession, request: Request, sess: UserSession, ac
     if done.rowcount != 1:
         raise StepUpRequired("stepup_required", 403, action=action, payload=payload, method=method, path=path,
                              approver=approver)
-    await db.commit()
     by_approver = bool((row.payload or {}).get("approver"))
+    if by_approver:
+        minutes = max(0, min(int((await security_settings(db)).get("stepup_grace_minutes") or 0), 24 * 60))
+        grace = datetime.now(UTC) + timedelta(minutes=minutes) if minutes else None
+        sess.stepup_grace_until = grace
+        await db.execute(update(UserSession).where(UserSession.id == sess.id).values(stepup_grace_until=grace))
+    await db.commit()
     request.state.stepup_approver = by_approver
     return by_approver
+
+
+def _in_grace(sess: UserSession, action: str) -> bool:
+    """Whether this session is in the grace period of an approver passkey and the action may ride on it."""
+    until = sess.stepup_grace_until
+    return action not in GRACE_EXCLUDED and until is not None and until > datetime.now(UTC)
 
 
 async def stepup_payload(request: Request) -> Any:

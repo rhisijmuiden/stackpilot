@@ -1,17 +1,17 @@
 /** Settings → Security (v0.34.0): approver keys, MCP networks, AI registration, rate limits and timings. */
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BadgeCheck, Clock, DoorOpen, Gauge, Globe, Network, Plus, ShieldCheck, Sparkles, X } from "lucide-react";
+import { BadgeCheck, Clock, DoorOpen, Gauge, Globe, KeyRound, Network, Plus, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Field, Input, Switch } from "@/components/ui/form";
+import { Checkbox, Field, Input, Switch } from "@/components/ui/form";
 import { Alert, Badge, PageHeader, Spinner } from "@/components/ui/misc";
 import { get, post, put } from "@/lib/api";
 import { passkeyError } from "@/lib/passkeys";
-import { clockTime, countdown, useNow, useSecurityInvalidate, useSecurityStatus, type SecuritySettings } from "@/lib/security";
+import { clockTime, countdown, useNow, useSecurityInvalidate, useSecurityStatus, SESSION_KEEP_KINDS, type SecuritySettings } from "@/lib/security";
 import { cn } from "@/lib/utils";
 
 /** Anthropic's outbound ranges (platform.claude.com/docs/en/api/ip-addresses) + private networks + localhost. */
@@ -124,7 +124,7 @@ export function SecuritySettingsPage() {
   const set = (p: Partial<SecuritySettings>) => setF({ ...f, ...p });
   const setLimit = (k: keyof SecuritySettings["limits"], v: number) => setF({ ...f, limits: { ...f.limits, [k]: v } });
   const nums = [f.unlock_default_hours, f.unlock_max_hours, f.resume_delay_minutes, ...Object.values(f.limits)];
-  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_max_hours > 12 || (f.commands_max_minutes ?? 120) < 5 || (f.commands_max_minutes ?? 120) > 240 || f.unlock_default_hours > f.unlock_max_hours
+  const invalid = nums.some((n) => !Number.isFinite(n) || n < 0) || f.unlock_max_hours > 24 || (f.commands_max_minutes ?? 1440) < 5 || (f.commands_max_minutes ?? 1440) > 1440 || (f.stepup_grace_minutes ?? 1440) > 1440 || f.unlock_default_hours > f.unlock_max_hours
     || f.mcp_allowed_networks.some((c) => !validCidr(c)) || f.cimd_allowed_hosts.some((h) => !HOST.test(h));
   const presetActive = MCP_PRESET.every((c) => f.mcp_allowed_networks.includes(c));
 
@@ -185,10 +185,20 @@ export function SecuritySettingsPage() {
             <CardHeader icon={<Clock />} title={t("security.set.timing_title")} description={t("security.set.timing_desc")} />
             <CardBody className="space-y-4">
               <NumberField label={t("security.set.resume_delay")} hint={t("security.set.resume_delay_hint")} value={f.resume_delay_minutes} onChange={(v) => set({ resume_delay_minutes: v })} min={0} max={1440} unit={t("security.set.minutes")} />
-              <NumberField label={t("security.set.unlock_default")} hint={t("security.set.unlock_default_hint")} value={f.unlock_default_hours} onChange={(v) => set({ unlock_default_hours: v })} min={1} max={Math.min(f.unlock_max_hours || 12, 12)} unit={t("security.set.hours")} />
-              <NumberField label={t("security.set.unlock_max")} hint={t("security.set.unlock_max_hint")} value={f.unlock_max_hours} onChange={(v) => set({ unlock_max_hours: v })} min={1} max={12} unit={t("security.set.hours")} />
+              <NumberField label={t("security.set.unlock_default")} hint={t("security.set.unlock_default_hint")} value={f.unlock_default_hours} onChange={(v) => set({ unlock_default_hours: v })} min={1} max={Math.min(f.unlock_max_hours || 24, 24)} unit={t("security.set.hours")} />
+              <NumberField label={t("security.set.unlock_max")} hint={t("security.set.unlock_max_hint")} value={f.unlock_max_hours} onChange={(v) => set({ unlock_max_hours: v })} min={1} max={24} unit={t("security.set.hours")} />
               {f.unlock_default_hours > f.unlock_max_hours && <Alert tone="warning">{t("security.set.unlock_order")}</Alert>}
-              <NumberField label={t("security.set.commands_max")} hint={t("security.set.commands_max_hint")} value={f.commands_max_minutes ?? 120} onChange={(v) => set({ commands_max_minutes: v })} min={5} max={240} unit={t("security.set.minutes")} />
+              <NumberField label={t("security.set.commands_max")} hint={t("security.set.commands_max_hint")} value={f.commands_max_minutes ?? 1440} onChange={(v) => set({ commands_max_minutes: v })} min={5} max={1440} unit={t("security.set.minutes")} />
+              <NumberField label={t("security.set.grace")} hint={t("security.set.grace_hint")} value={f.stepup_grace_minutes ?? 1440} onChange={(v) => set({ stepup_grace_minutes: v })} min={0} max={1440} unit={t("security.set.minutes")} />
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader icon={<KeyRound />} title={t("security.set.keep_title")} description={t("security.set.keep_desc")} />
+            <CardBody className="space-y-3">
+              {SESSION_KEEP_KINDS.map((k) => (
+                <Checkbox key={k} checked={(f.session_keep ?? []).includes(k)} label={t(`security.set.keep.${k}`)} description={t(`security.set.keep.${k}_hint`)}
+                  onCheckedChange={(v) => set({ session_keep: v ? [...(f.session_keep ?? []), k] : (f.session_keep ?? []).filter((x) => x !== k) })} />
+              ))}
             </CardBody>
           </Card>
           <Alert tone="info" title={t("security.set.stepup_title")}>{t("security.set.stepup_text")}</Alert>

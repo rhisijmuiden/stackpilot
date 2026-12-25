@@ -6964,14 +6964,30 @@
       "unlock_default": "Unlock for (default)",
       "unlock_default_hint": "How long \"Unlock\" opens an AI connection.",
       "unlock_max": "Unlock for at most",
-      "unlock_max_hint": "The longest an AI connection can stay unlocked.",
+      "unlock_max_hint": "The longest an AI connection can stay unlocked (at most 24 hours).",
       "unlock_order": "The default can't be longer than the maximum.",
       "minutes": "minutes",
       "hours": "hours",
       "stepup_title": "Why a passkey?",
       "stepup_text": "Everything on this page weakens or strengthens the protection. That's why only someone with your passkey can change it, never an AI or a stolen session.",
-      "commands_max": "Allow commands for at most",
-      "commands_max_hint": "How long \"Allow commands\" can last when unlocking (5–240 minutes)."
+      "commands_max": "Work session lasts at most",
+      "commands_max_hint": "Limit for the work session of an unlock (5–1440 minutes). It never lasts longer than the unlock itself.",
+      "grace": "One passkey covers your session for",
+      "grace_hint": "After a passkey in the app, other protected actions in the same login pass without a new one for this long (0 = a passkey per action). The kill switch, unlocking AI, passkeys, users, tokens, these settings and signing automation always ask one. Your login itself ends after 24 hours.",
+      "keep_title": "Keep a passkey per action",
+      "keep_desc": "During a work session (unlock with \"Work session\") these kinds still ask your passkey every time. Nothing ticked: one passkey covers the whole unlock.",
+      "keep": {
+        "vault": "Vault",
+        "vault_hint": "Revealing, using and saving passwords.",
+        "doors": "Doors",
+        "doors_hint": "Unlocking doors and door rules.",
+        "m365": "Microsoft 365 accounts",
+        "m365_hint": "Resetting passwords, blocking and changing users.",
+        "automation": "Lasting automation",
+        "automation_hint": "Saving scheduled tasks, deployments, runbooks and repair rules, which keep running after the session.",
+        "stackpilot": "Stackpilot itself",
+        "stackpilot_hint": "Mail settings, customer notices, pairing codes, update channel, installing updates and agent updates."
+      }
     },
     "signed": {
       "by": "Signed by {{name}} on {{when}}",
@@ -6998,16 +7014,16 @@
       "hours_one": "{{count}} hour",
       "hours_other": "{{count}} hours",
       "hours_min": "{{h}} h {{m}} min",
-      "allow_commands": "Allow commands",
-      "allow_commands_hint": "Commands (run_command, run_in_container) then follow your policy, without a passkey per command. Vault, deleting, firewall and other protected actions still ask your passkey every time.",
-      "commands_warning": "Anyone who has this AI connection during this window can run commands as root/SYSTEM on the chosen customers. Keep it short.",
-      "commands_for": "Commands allowed for",
-      "commands_for_hint": "At most {{max}} and never longer than the unlock.",
+      "allow_commands": "Work session: no passkey per action",
+      "allow_commands_hint": "Every protected action (commands, restores, reboots, updates, deleting, firewall, vault, doors and so on) then follows your policy for the whole unlock, without a passkey each time. Kinds you chose to keep under Security settings still ask your passkey every time.",
+      "commands_warning": "Anyone who has this AI connection during the session can do everything your policy allows on the chosen customers, including commands as root/SYSTEM and the vault. The kill switch and Lock stop it at once.",
       "commands_customers": "On which customers",
       "some_customers": "Chosen customers",
       "all_customers": "All customers",
       "pick_customer": "Pick at least one customer.",
-      "commands_badge": "Commands until {{time}}"
+      "commands_badge": "Work session until {{time}}",
+      "session_full": "Lasts the whole unlock ({{duration}}).",
+      "session_capped": "Lasts {{duration}}: your security settings limit the work session."
     }
   }
 }

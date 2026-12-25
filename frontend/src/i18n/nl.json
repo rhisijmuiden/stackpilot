@@ -6964,14 +6964,30 @@
       "unlock_default": "Ontgrendelen voor (standaard)",
       "unlock_default_hint": "Hoe lang \"Ontgrendel\" een AI-koppeling openzet.",
       "unlock_max": "Ontgrendelen voor maximaal",
-      "unlock_max_hint": "Het langst dat een AI-koppeling ontgrendeld kan blijven.",
+      "unlock_max_hint": "Het langst dat een AI-koppeling ontgrendeld kan blijven (maximaal 24 uur).",
       "unlock_order": "De standaard kan niet langer zijn dan het maximum.",
       "minutes": "minuten",
       "hours": "uur",
       "stepup_title": "Waarom een passkey?",
       "stepup_text": "Alles op deze pagina maakt de beveiliging zwakker of sterker. Daarom kan alleen iemand met jouw passkey dit wijzigen, nooit een AI of een gestolen sessie.",
-      "commands_max": "Commando's toestaan voor maximaal",
-      "commands_max_hint": "Hoe lang \"Commando's toestaan\" bij ontgrendelen mag duren (5–240 minuten)."
+      "commands_max": "Werksessie duurt maximaal",
+      "commands_max_hint": "Grens voor de werksessie bij ontgrendelen (5–1440 minuten). Nooit langer dan de ontgrendeling zelf.",
+      "grace": "Eén passkey geldt in je sessie voor",
+      "grace_hint": "Na een passkey in de app gaan andere beschermde acties in dezelfde inlog zo lang zonder nieuwe passkey (0 = passkey per actie). De kill switch, AI ontgrendelen, passkeys, gebruikers, tokens, deze instellingen en automatisering ondertekenen vragen altijd een passkey. Je inlog zelf eindigt na 24 uur.",
+      "keep_title": "Passkey per actie houden",
+      "keep_desc": "Tijdens een werksessie (ontgrendelen met \"Werksessie\") vragen deze soorten nog elke keer je passkey. Niets aangevinkt: één passkey dekt de hele ontgrendeling.",
+      "keep": {
+        "vault": "Kluis",
+        "vault_hint": "Wachtwoorden tonen, gebruiken en opslaan.",
+        "doors": "Deuren",
+        "doors_hint": "Deuren openen en deurregels.",
+        "m365": "Microsoft 365-accounts",
+        "m365_hint": "Wachtwoorden resetten, blokkeren en gebruikers wijzigen.",
+        "automation": "Blijvende automatisering",
+        "automation_hint": "Geplande taken, deployments, runbooks en herstelregels opslaan; die draaien na de sessie door.",
+        "stackpilot": "Stackpilot zelf",
+        "stackpilot_hint": "Mailinstellingen, klantmeldingen, koppelcodes, updatekanaal, updates installeren en agent-updates."
+      }
     },
     "signed": {
       "by": "Ondertekend door {{name}} op {{when}}",
@@ -6998,16 +7014,16 @@
       "hours_one": "{{count}} uur",
       "hours_other": "{{count}} uur",
       "hours_min": "{{h}} uur {{m}} min",
-      "allow_commands": "Commando's toestaan",
-      "allow_commands_hint": "Commando's (run_command, run_in_container) volgen dan je beleid, zonder passkey per commando. Kluis, verwijderen, firewall en andere beschermde acties vragen nog steeds elke keer je passkey.",
-      "commands_warning": "Wie deze AI-koppeling in dit tijdvak heeft, kan op de gekozen klanten commando's draaien als root/SYSTEM. Houd het kort.",
-      "commands_for": "Commando's toegestaan voor",
-      "commands_for_hint": "Maximaal {{max}} en nooit langer dan de ontgrendeling.",
+      "allow_commands": "Werksessie: geen passkey per actie",
+      "allow_commands_hint": "Elke beschermde actie (commando's, herstellen, herstarten, updates, verwijderen, firewall, kluis, deuren enzovoort) volgt dan de hele ontgrendeling je beleid, zonder telkens een passkey. Soorten die je onder Beveiligingsinstellingen apart houdt, vragen nog steeds elke keer je passkey.",
+      "commands_warning": "Wie deze AI-koppeling tijdens de sessie heeft, kan op de gekozen klanten alles wat je beleid toestaat, ook commando's als root/SYSTEM en de kluis. De kill switch en Vergrendelen stoppen het meteen.",
       "commands_customers": "Op welke klanten",
       "some_customers": "Gekozen klanten",
       "all_customers": "Alle klanten",
       "pick_customer": "Kies minstens één klant.",
-      "commands_badge": "Commando's tot {{time}}"
+      "commands_badge": "Werksessie tot {{time}}",
+      "session_full": "Geldt de hele ontgrendeling ({{duration}}).",
+      "session_capped": "Geldt {{duration}}: je beveiligingsinstellingen begrenzen de werksessie."
     }
   }
 }

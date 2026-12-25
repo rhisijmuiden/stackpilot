@@ -75,6 +75,8 @@ class UserSession(Base):
     passkey_verified: Mapped[bool] = mapped_column(Boolean, default=False)
     enrollment_only: Mapped[bool] = mapped_column(Boolean, default=False)
     absolute_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # v0.34.2: an approver passkey covers the session's next step-ups until then (passkeys.GRACE_EXCLUDED aside).
+    stepup_grace_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     user: Mapped[User] = relationship(lazy="joined")
 

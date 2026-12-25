@@ -38,7 +38,7 @@ async def passkey_env():
                 await db.execute(delete(model))
             await passkeys.switch_off(db)
             await set_setting(db, "security", {"passkeys_required_for_admins": False, "hardware_approvers_only": False,
-                                               "resume_delay_minutes": 10})
+                                               "resume_delay_minutes": 10, "stepup_grace_minutes": 0})
             await db.commit()
         reset_strict_cache()
 
@@ -117,7 +117,7 @@ async def test_first_passkey_and_login(admin_client, passkey_env):
             sessions = (await db.execute(select(UserSession).where(UserSession.passkey_verified.is_(True)))).scalars()
             s = list(sessions)[-1]
             assert s.absolute_expires_at is not None and s.remember is False
-            assert (s.absolute_expires_at - datetime.now(UTC)).total_seconds() <= 12 * 3600 + 5
+            assert (s.absolute_expires_at - datetime.now(UTC)).total_seconds() <= 24 * 3600 + 5
 
     # Passwordless sign-in with the discoverable passkey.
     async with new_client(c) as n:
@@ -272,7 +272,7 @@ async def test_stepup(admin_client, passkey_env):
                          headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
         until = datetime.fromisoformat(r.json()["unlocked_until"])
         assert r.status_code == 200 and abs(until - datetime.now(UTC) - timedelta(minutes=expect)) < timedelta(minutes=1)
-    # "Allow commands": at most commands_max_minutes (120) and never longer than the unlock itself.
+    # Work session: at most commands_max_minutes (720 by default) and never longer than the unlock itself.
     body = {"token_ids": [tok["id"]], "minutes": 60, "allow_commands": True, "commands_minutes": 240}
     r = await c.post("/api/security/ai-connections/unlock", json=body,
                      headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
@@ -284,7 +284,8 @@ async def test_stepup(admin_client, passkey_env):
     r = await c.post("/api/security/ai-connections/unlock", json=body,
                      headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
     cu = datetime.fromisoformat(r.json()["commands_until"])
-    assert abs(cu - datetime.now(UTC) - timedelta(minutes=120)) < timedelta(minutes=1)
+    # By default the work session lasts the whole unlock (v0.34.2; it was capped at 120 minutes).
+    assert abs(cu - datetime.now(UTC) - timedelta(minutes=600)) < timedelta(minutes=1)
     body = {"token_ids": [tok["id"]], "allow_commands": True, "command_customers": ["nope"]}
     r = await c.post("/api/security/ai-connections/unlock", json=body,
                      headers=await stepup(c, key, "ai.unlock", body, "POST", "/api/security/ai-connections/unlock"))
@@ -423,3 +424,41 @@ async def test_read_while_locked_needs_an_approver(admin_client, passkey_env):
     uid = next(u["id"] for u in (await c.get("/api/users")).json() if u["username"] == body["username"])
     path = f"/api/users/{uid}"
     assert (await c.delete(path, headers=await stepup(c, key, "user.delete", {}, "DELETE", path))).status_code == 204
+
+
+async def test_stepup_grace_after_an_approver_passkey(admin_client, passkey_env):
+    """v0.34.2: one approver passkey covers the session's next step-ups, except the security core."""
+    c = admin_client
+    key = SoftAuthenticator()
+    await enroll(c, key, approver=True)
+    await set_security(stepup_grace_minutes=60)
+    body = {"token_ids": "all", "minutes": 60}
+    path = "/api/security/ai-connections/unlock"
+    # Before any step-up in this session: a passkey is asked.
+    r = await c.post(path, json=body)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
+    r = await c.post(path, json=body, headers=await stepup(c, key, "ai.unlock", body, "POST", path))
+    assert r.status_code == 200
+    async with sessionmaker()() as db:
+        sess = list((await db.execute(select(UserSession).where(UserSession.stepup_grace_until.is_not(None))))
+                    .scalars())
+        assert sess
+    # Now: the security core still asks a passkey every time ...
+    r = await c.post(path, json=body)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required"
+    r = await c.post("/api/security/kill-switch/off", json={})
+    assert r.status_code in (403, 404, 409)
+    if r.status_code == 403:
+        assert r.json()["detail"]["code"] == "stepup_required"
+    # ... routine work rides on the passkey: no stepup_required any more.
+    r = await c.post("/api/nodes/nope/reboot", json={})
+    assert not (r.status_code == 403 and isinstance(r.json().get("detail"), dict)
+                and r.json()["detail"].get("code") == "stepup_required"), r.text
+    # Grace off: back to a passkey per action.
+    await set_security(stepup_grace_minutes=0)
+    async with sessionmaker()() as db:
+        for s in (await db.execute(select(UserSession))).scalars():
+            s.stepup_grace_until = None
+        await db.commit()
+    r = await c.post("/api/nodes/nope/reboot", json={})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "stepup_required", r.text

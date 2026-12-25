@@ -77,7 +77,7 @@ def clear_session_cookies(response: Response) -> None:
 
 
 async def start_session(db: AsyncSession, request: Request, response: Response, user: User, remember: bool, *,
-                        passkey_verified: bool = False, enrollment_only: bool = False):
+                        passkey_verified: bool = False, enrollment_only: bool = False, approver: bool = False):
     s = get_settings()
     token = new_token()
     now = datetime.now(UTC)
@@ -85,14 +85,20 @@ async def start_session(db: AsyncSession, request: Request, response: Response, 
     if user.role == Role.admin:
         # Admins: no "remember me", and the session ends after a fixed time (security phase 1).
         remember = False
-        hours = int((await get_setting(db, "security")).get("admin_session_hours") or 12)
+        hours = int((await get_setting(db, "security")).get("admin_session_hours") or 24)
         absolute = now + timedelta(hours=max(1, min(hours, 24)))
     lifetime = timedelta(days=s.remember_days) if remember else timedelta(hours=s.session_hours)
     expires = now + lifetime if absolute is None else min(now + lifetime, absolute)
+    # v0.34.2: signing in with an approver passkey counts as the one passkey of the session (step-up grace).
+    grace = None
+    if approver:
+        minutes = max(0, min(int((await get_setting(db, "security")).get("stepup_grace_minutes") or 0), 24 * 60))
+        grace = now + timedelta(minutes=minutes) if minutes else None
     db.add(UserSession(
         id=hash_token(token), user_id=user.id, expires_at=expires, remember=remember,
         ip=client_ip(request), user_agent=(request.headers.get("user-agent") or "")[:255],
         passkey_verified=passkey_verified, enrollment_only=enrollment_only, absolute_expires_at=absolute,
+        stepup_grace_until=grace,
     ))
     user.last_login_at = datetime.now(UTC)
     set_session_cookies(response, request, token, int(lifetime.total_seconds()) if remember else None)
@@ -188,7 +194,8 @@ async def login_passkey(body: PasskeyLoginIn, request: Request, response: Respon
         raise _passkey_error(e) from e
     passkey_limiter.reset(ip)
     user = cred.user
-    await start_session(db, request, response, user, bool(row.payload.get("remember")), passkey_verified=True)
+    await start_session(db, request, response, user, bool(row.payload.get("remember")), passkey_verified=True,
+                        approver=cred.is_approver)
     await audit(db, "auth.login", user=user, ip=ip, method="password+passkey", passkey=cred.name)
     await db.commit()
     return UserOut.model_validate(user)
@@ -223,7 +230,8 @@ async def passkey_login(body: PasskeyLoginIn, request: Request, response: Respon
         raise _passkey_error(e) from e
     passkey_limiter.reset(ip)
     user = cred.user
-    await start_session(db, request, response, user, body.remember, passkey_verified=True)
+    await start_session(db, request, response, user, body.remember, passkey_verified=True,
+                        approver=cred.is_approver)
     await audit(db, "auth.login", user=user, ip=ip, method="passkey", passkey=cred.name)
     await db.commit()
     return UserOut.model_validate(user)

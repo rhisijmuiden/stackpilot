@@ -77,8 +77,15 @@ Approved actions don't count towards the limits.
 | Setting | Default | |
 | --- | --- | --- |
 | **Waiting time after resuming** | 10 minutes | After the [kill switch](kill-switch.md), AI only resumes after this time. You can cancel in between. |
-| **Unlock for (default)** | 4 hours | How long *Unlock* opens an AI connection. |
-| **Unlock for at most** | 12 hours | The longest an AI connection can stay unlocked (12 hours is also the upper limit). |
+| **Unlock for (default)** | 24 hours | How long *Unlock* opens an AI connection. |
+| **Unlock for at most** | 24 hours | The longest an AI connection can stay unlocked (24 hours is also the upper limit). |
+| **Work session lasts at most** | 1440 minutes | Limit for the [work session](ai-connections.md#work-session-one-passkey-for-the-whole-unlock); never longer than the unlock. |
+| **One passkey covers your session for** | 1440 minutes | After an approver passkey, the other protected actions of that login need no new one ([more](ai-connections.md#one-passkey-in-the-app)). 0 = a passkey per action. |
+
+## Keep a passkey per action
+
+Kinds that still ask your passkey every time during a work session: vault, doors, Microsoft 365 accounts, lasting
+automation and Stackpilot itself. Nothing is ticked by default: one passkey covers the whole unlock.
 
 ## What is not on this page
 

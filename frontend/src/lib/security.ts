@@ -40,8 +40,15 @@ export interface SecuritySettings {
   unlock_default_hours: number;
   unlock_max_hours: number;
   commands_max_minutes?: number;
+  /** Kinds of protected actions that keep a passkey per action during a work session (empty: none). */
+  session_keep?: SessionKeepKind[];
+  /** After an approver passkey, the session's next step-ups pass for this long (0 = off). */
+  stepup_grace_minutes?: number;
   resume_delay_minutes: number;
 }
+
+export const SESSION_KEEP_KINDS = ["vault", "doors", "m365", "automation", "stackpilot"] as const;
+export type SessionKeepKind = (typeof SESSION_KEEP_KINDS)[number];
 
 /** One AI connection (personal token or OAuth app) with its just-in-time lock. */
 export interface AiConnectionLock {

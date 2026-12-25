@@ -50,9 +50,9 @@ export function useAiLocks() {
 function useUnlockSettings() {
   const q = useQuery({ queryKey: ["security-settings"], queryFn: () => get<SecuritySettings>("api/security/settings"), retry: false, staleTime: 60_000 });
   return {
-    defaultHours: q.data?.unlock_default_hours ?? 4,
-    maxHours: q.data?.unlock_max_hours ?? 12,
-    commandsMax: q.data?.commands_max_minutes ?? 120,
+    defaultHours: q.data?.unlock_default_hours ?? 24,
+    maxHours: q.data?.unlock_max_hours ?? 24,
+    commandsMax: q.data?.commands_max_minutes ?? 1440,
   };
 }
 
@@ -81,8 +81,9 @@ function minutesUntil(hhmm: string): number | null {
 }
 
 /**
- * Unlock one or all AI connections for a period of one's own choice, optionally with a short "allow commands"
- * window (run_command / run_in_container follow the policy without a passkey per call), limited to customers.
+ * Unlock one or all AI connections for a period of one's own choice. With "work session" (on by default) the
+ * protected actions follow the policy for the whole unlock, without a passkey per action, on the chosen customers;
+ * the actions on the keep list (vault, doors, M365, lasting automation, Stackpilot itself) still need one each.
  * The whole body is signed with the approver's passkey (step-up "ai.unlock").
  */
 export function UnlockDialog({ target, name, onClose }: { target: string[] | "all" | null; name?: string; onClose: () => void }) {
@@ -91,20 +92,18 @@ export function UnlockDialog({ target, name, onClose }: { target: string[] | "al
   const { defaultHours, maxHours, commandsMax } = useUnlockSettings();
   const customers = useCustomers();
   const maxMin = maxHours * 60;
-  const presets = useMemo(() => [30, 60, 120, 240, 480, 720].filter((m) => m <= maxMin), [maxMin]);
+  const presets = useMemo(() => [30, 60, 120, 240, 480, 720, 1440].filter((m) => m <= maxMin), [maxMin]);
   const [mode, setMode] = useState<string>(String(Math.min(defaultHours * 60, maxMin)));
   const [untilTime, setUntilTime] = useState("");
-  const [cmd, setCmd] = useState(false);
-  const [cmdMin, setCmdMin] = useState<string>(String(Math.min(60, commandsMax)));
-  const [scope, setScope] = useState<"all" | "some">("some");
+  const [cmd, setCmd] = useState(true);
+  const [scope, setScope] = useState<"all" | "some">("all");
   const [picked, setPicked] = useState<string[]>([]);
 
   const minutes = mode === "until" ? minutesUntil(untilTime) : Number(mode);
   const tooLong = minutes != null && minutes > maxMin;
   const tooShort = minutes != null && minutes < 5;
   const effective = minutes == null ? null : Math.min(Math.max(minutes, 5), maxMin);
-  const cmdPresets = [15, 30, 60, 120, 240].filter((m) => m <= commandsMax && (effective == null || m <= effective));
-  const cmdEffective = effective == null ? 0 : Math.min(Number(cmdMin), commandsMax, effective);
+  const cmdEffective = effective == null ? 0 : Math.min(commandsMax, effective);
   const invalid = minutes == null || tooShort || tooLong || (cmd && scope === "some" && picked.length === 0);
 
   const submit = () => {
@@ -144,10 +143,9 @@ export function UnlockDialog({ target, name, onClose }: { target: string[] | "al
           {cmd && (
             <div className="mt-4 space-y-4 border-t border-line pt-4">
               <Alert tone="warning">{t("security.unlock.commands_warning")}</Alert>
-              <Field label={t("security.unlock.commands_for")} hint={t("security.unlock.commands_for_hint", { max: fmtMinutes(commandsMax, t) })}>
-                <Segmented value={String(cmdEffective)} onChange={setCmdMin}
-                  options={(cmdPresets.length ? cmdPresets : [cmdEffective]).map((m) => ({ value: String(m), label: fmtMinutes(m, t) }))} />
-              </Field>
+              <p className="text-sm">{cmdEffective && effective != null && cmdEffective < effective
+                ? t("security.unlock.session_capped", { duration: fmtMinutes(cmdEffective, t) })
+                : t("security.unlock.session_full", { duration: fmtMinutes(cmdEffective, t) })}</p>
               <Field label={t("security.unlock.commands_customers")}>
                 <div className="space-y-2">
                   <Segmented value={scope} onChange={setScope}

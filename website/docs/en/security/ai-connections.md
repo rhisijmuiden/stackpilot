@@ -28,30 +28,44 @@ shows its state:
 - **Unlocked until 14:30** (for example);
 - **Blocked: ...** when Stackpilot locked it automatically (see below).
 
-Click **Unlock…** at a connection, or **Unlock all**. Choose how long: 30 minutes up to 12 hours, or **Until…** a time
+Click **Unlock…** at a connection, or **Unlock all**. Choose how long: 30 minutes up to 24 hours, or **Until…** a time
 of your own. Confirm with an approver passkey. After that time the connection locks again by itself. **Lock now**
 locks it at once; that needs no passkey.
 
-The period you pick first is the default under **Settings → Security → Timing** (4 hours); the longest you can pick is
-the maximum there (12 hours at most).
+The period you pick first is the default under **Settings → Security → Timing** (24 hours); the longest you can pick is
+the maximum there (24 hours at most).
 
-### Allowing commands for a while
+### Work session: one passkey for the whole unlock
 
-Commands (`run_command`, `run_in_container`) are on the [floor](index.md): normally every command asks your passkey,
-whatever the policy says. For a job where Claude has to run many commands, tick **Allow commands** in the unlock
-window:
+**Work session** is ticked in the unlock window by default. With it, every protected action on the
+[floor](index.md) (commands, restores, reboots, updates, deleting, firewall, vault, doors, ...) follows your policy
+for the whole unlock, without a passkey per action. One passkey covers the whole period, so work that runs at night
+does not stop halfway.
 
-- choose how long (15 minutes up to 2 hours by default, never longer than the unlock; the maximum is under
-  **Settings → Security → Timing**);
-- choose the customers it applies to (or all customers).
+- It lasts as long as the unlock (up to 24 hours); **Settings → Security → Timing** can set a shorter limit.
+- Choose the customers it applies to: all customers (default) or a few.
+- Under **Settings → Security → Keep a passkey per action** you can tick kinds that still ask your passkey every
+  time during a work session: vault, doors, Microsoft 365 accounts, lasting automation (scheduled tasks,
+  deployments, runbooks, repair rules) and Stackpilot itself (mail, notices, pairing codes, updates). Nothing is
+  ticked by default.
 
-Within that window commands on those customers follow your policy, without a passkey per command. Everything else on
-the floor (vault, deleting, firewall, restores, ...) still asks your passkey every time. The connection shows the badge
-**Commands until 15:00**. The window ends early when you lock the connection, when Stackpilot locks it automatically,
-or with the kill switch. Your passkey signs the whole choice (period, customers), and the audit log keeps it.
+The connection shows the badge **Work session until 15:00**. The session ends early when you lock the connection, when
+Stackpilot locks it automatically (decoys, a reused refresh token, limits), or with the kill switch. Approvals that
+your own policy asks (for example outside the maintenance window) still apply. Your passkey signs the whole choice
+(period, customers), and the audit log keeps it.
 
-Keep it short: whoever has this AI connection during the window can run commands as root/SYSTEM on those customers. The command line on the server can unlock all connections in an emergency (`mmn-ctl security unlock-ai`, see
+Whoever has this AI connection during the session can do everything your policy allows on those customers. The command
+line on the server can unlock all connections in an emergency (`mmn-ctl security unlock-ai`, see
 [Recovery](recovery.md)).
+
+## One passkey in the app
+
+The same goes for what you do yourself in the app. After one approver passkey (signing in with it, or the first
+protected action), the other protected actions of that login pass without a new passkey: manual updates, reboots,
+restores, the console and so on. **Settings → Security → Timing → One passkey covers your session for** sets how long
+(24 hours by default, 0 = a passkey per action); your login itself ends after 24 hours. The kill switch, unlocking AI,
+passkeys, users, tokens, the security settings and saving automation (which your passkey has to sign) always ask a
+passkey of their own.
 
 ## Reading while locked
 
