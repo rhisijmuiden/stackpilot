@@ -656,9 +656,20 @@ async def test_commands_window_lets_commands_follow_the_policy(admin_client, wit
     await window(30, None)
     assert (await decide("run_command", a)).action == "allow"
     assert (await decide("run_in_container", a)).action == "allow"
-    # Never anything else on the floor.
-    assert (await decide("reveal_credential", a)).action == "approve"
-    assert (await decide("delete_guest", a)).action == "approve"
+    # A work session covers the whole floor by default (v0.34.2, Reinder: one passkey for 24 hours) ...
+    keep = ("reveal_credential", "run_with_credential", "unlock_door", "m365_user_action", "save_scheduled_task",
+            "save_deployment", "save_runbook", "save_remediation_rule", "create_pairing_code", "update_mail_settings",
+            "set_update_channel", "install_update", "update_node_agent")
+    for tool in ("delete_guest", "reboot_node", *keep):
+        assert (await decide(tool, a)).action == "allow", tool
+    # ... unless the admin keeps a passkey per action for some kinds.
+    await _security(session_keep=["vault", "doors", "m365", "automation", "stackpilot"])
+    try:
+        for tool in keep:
+            assert (await decide(tool, a)).action == "approve", tool
+        assert (await decide("delete_guest", a)).action == "allow"
+    finally:
+        await _security(session_keep=[])
     # Only on the customers of the window.
     await window(30, [a])
     assert (await decide("run_command", a)).action == "allow"

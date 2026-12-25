@@ -28,30 +28,44 @@ toont zijn toestand:
 - **Ontgrendeld tot 14:30** (bijvoorbeeld);
 - **Geblokkeerd: ...** als Stackpilot hem automatisch heeft vergrendeld (zie hieronder).
 
-Klik bij een koppeling op **Ontgrendelen…**, of op **Alles ontgrendelen**. Kies hoe lang: van 30 minuten tot 12 uur,
+Klik bij een koppeling op **Ontgrendelen…**, of op **Alles ontgrendelen**. Kies hoe lang: van 30 minuten tot 24 uur,
 of **Tot…** een tijdstip naar keuze. Bevestig met een goedkeurder-passkey. Na die tijd gaat de koppeling vanzelf weer
 op slot. **Nu vergrendelen** zet hem meteen op slot; daarvoor is geen passkey nodig.
 
-De duur die vooraf gekozen staat, is de standaard onder **Instellingen → Beveiliging → Tijden** (4 uur); langer dan het
-maximum daar (hooguit 12 uur) kan niet.
+De duur die vooraf gekozen staat, is de standaard onder **Instellingen → Beveiliging → Tijden** (24 uur); langer dan het
+maximum daar (hooguit 24 uur) kan niet.
 
-### Tijdelijk commando's toestaan
+### Werksessie: één passkey voor de hele ontgrendeling
 
-Commando's (`run_command`, `run_in_container`) staan op de [bodem](index.md): normaal vraagt elk commando je passkey,
-wat het beleid ook zegt. Voor een klus waarbij Claude veel commando's moet draaien, vink je in het
-ontgrendelvenster **Commando's toestaan** aan:
+**Werksessie** staat in het ontgrendelvenster standaard aangevinkt. Daarmee volgt elke beschermde actie op de
+[bodem](index.md) (commando's, herstellen, herstarten, updates, verwijderen, firewall, kluis, deuren, ...) de hele
+ontgrendeling je beleid, zonder passkey per actie. Eén passkey dekt het hele tijdvak, zodat nachtwerk niet halverwege
+stilvalt.
 
-- kies hoe lang (standaard 15 minuten tot 2 uur, nooit langer dan de ontgrendeling; het maximum staat onder
-  **Instellingen → Beveiliging → Tijden**);
-- kies voor welke klanten het geldt (of alle klanten).
+- Hij duurt zo lang als de ontgrendeling (tot 24 uur); onder **Instellingen → Beveiliging → Tijden** kun je een
+  kortere grens zetten.
+- Kies voor welke klanten hij geldt: alle klanten (standaard) of een paar.
+- Onder **Instellingen → Beveiliging → Passkey per actie houden** vink je soorten aan die tijdens een werksessie toch
+  elke keer je passkey vragen: kluis, deuren, Microsoft 365-accounts, blijvende automatisering (geplande taken,
+  deployments, runbooks, herstelregels) en Stackpilot zelf (mail, meldingen, koppelcodes, updates). Standaard staat
+  niets aan.
 
-Binnen dat tijdvak volgen commando's op die klanten je beleid, zonder passkey per commando. Al het andere op de bodem
-(kluis, verwijderen, firewall, herstellen, ...) vraagt nog steeds elke keer je passkey. De koppeling toont het label
-**Commando's tot 15:00**. Het tijdvak stopt eerder als je de koppeling vergrendelt, als Stackpilot hem automatisch
-vergrendelt, of met de noodstop. Je passkey ondertekent de hele keuze (duur, klanten) en het auditlog bewaart hem.
+De koppeling toont het label **Werksessie tot 15:00**. De sessie stopt eerder als je de koppeling vergrendelt, als
+Stackpilot hem automatisch vergrendelt (lokaas, hergebruikt vernieuwingstoken, limieten), of met de noodstop.
+Goedkeuringen die je eigen beleid vraagt (bijvoorbeeld buiten het onderhoudsvenster) blijven gelden. Je passkey
+ondertekent de hele keuze (duur, klanten) en het auditlog bewaart hem.
 
-Houd het kort: wie deze AI-koppeling in dat tijdvak heeft, kan op die klanten commando's draaien als root/SYSTEM. In een noodgeval kan de opdrachtregel op de server alle koppelingen ontgrendelen
-(`mmn-ctl security unlock-ai`, zie [Herstel](recovery.md)).
+Wie deze AI-koppeling tijdens de sessie heeft, kan op die klanten alles wat je beleid toestaat. In een noodgeval kan de
+opdrachtregel op de server alle koppelingen ontgrendelen (`mmn-ctl security unlock-ai`, zie [Herstel](recovery.md)).
+
+## Eén passkey in de app
+
+Hetzelfde geldt voor wat je zelf in de app doet. Na één goedkeurder-passkey (inloggen ermee, of de eerste beschermde
+actie) gaan de andere beschermde acties van die inlog zonder nieuwe passkey: handmatige updates, herstarten,
+herstellen, de console enzovoort. **Instellingen → Beveiliging → Tijden → Eén passkey geldt in je sessie voor** bepaalt
+hoe lang (standaard 24 uur, 0 = passkey per actie); je inlog zelf eindigt na 24 uur. De noodstop, AI ontgrendelen,
+passkeys, gebruikers, tokens, de beveiligingsinstellingen en automatisering opslaan (die je passkey moet ondertekenen)
+vragen altijd een eigen passkey.
 
 ## Lezen als vergrendeld
 

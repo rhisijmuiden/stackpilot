@@ -127,10 +127,14 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # stricter from the app; the CLI on the server (``mmn security``) is the way back.
         "passkeys_required_for_admins": True,  # admins without a passkey can only enroll one
         "hardware_approvers_only": False,  # refuse synced passkeys (BE flag) as approvers
-        "admin_session_hours": 12,  # absolute session lifetime for admins
-        "unlock_default_hours": 4,  # how long an AI connection stays unlocked
-        "unlock_max_hours": 12,
-        "commands_max_minutes": 120,  # "allow commands" during an unlock lasts at most this long (5-240)
+        "admin_session_hours": 24,  # absolute session lifetime for admins
+        "unlock_default_hours": 24,  # how long an AI connection stays unlocked
+        "unlock_max_hours": 24,
+        "commands_max_minutes": 1440,  # the work session of an unlock lasts at most this long (5-1440), never past it
+        # Kinds of protected actions that keep a passkey per action during a work session (see floor.SESSION_KEEP):
+        # vault, doors, m365, automation, stackpilot. Empty (Reinder, 25-12): one passkey covers the whole unlock.
+        "session_keep": [],
+        "stepup_grace_minutes": 1440,  # an approver passkey covers the session's next step-ups this long (0-1440, 0 = off)
         "resume_delay_minutes": 10,  # cooling-off time before the kill switch goes off
         "mcp_allowed_networks": [],  # CIDRs allowed to reach /mcp; empty = no network binding
         "cimd_allowed_hosts": ["claude.ai", "claude.com"],  # CIMD client ids accepted without a registration window

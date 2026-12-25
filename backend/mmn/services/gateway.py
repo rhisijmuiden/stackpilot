@@ -534,14 +534,16 @@ async def decide(db: AsyncSession, *, tool: str, risk: str, args: dict[str, Any]
         results.append((t_action, {"code": t_kind, "params": {"risk": risk, "tool": tool, "action": t_action,
                                                               "layer": "token"}}))
 
-    if tool in ALWAYS_APPROVE:
+    # A work session (one approver passkey at unlock, see floor.commands_allowed) covers the code-level approvals
+    # below; the policy layers above, the kill switch and the lock still apply.
+    in_session = bool(token_id) and await floor.commands_allowed(db, tool, token_id, [c[0] for c in d.customers])
+    if tool in ALWAYS_APPROVE and not in_session:
         results.append(("approve", {"code": "vault", "params": {"tool": tool}}))
-    if tool in ALWAYS_APPROVE_M365:
+    if tool in ALWAYS_APPROVE_M365 and not in_session:
         results.append(("approve", {"code": "m365", "params": {"tool": tool}}))
     # Security phase 0: the hard floor comes after every policy layer. A policy can make a protected tool
     # "block", never "allow".
-    if not floor_signed and (fr := await floor.floor_check(db, tool, risk, args)) is not None \
-            and not await floor.commands_allowed(db, tool, token_id, [c[0] for c in d.customers]):
+    if not floor_signed and not in_session and (fr := await floor.floor_check(db, tool, risk, args)) is not None:
         results.append(("approve", fr))
     d.action = _strictest(*(a for a, _ in results))
     if d.action != "allow":

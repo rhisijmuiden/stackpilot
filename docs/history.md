@@ -315,3 +315,11 @@ interface also means "use the host name". No agent update is needed.
 and an optional "Allow commands" window when unlocking: `run_command` and `run_in_container` then follow the policy
 without a passkey per command, for at most 2 hours and only on the chosen customers. The rest of the floor stays signed
 per call.
+
+**v0.34.2**: one passkey covers the whole unlock. "Allow commands" became **Work session**, ticked by default: every
+protected action on the floor follows the policy for as long as the unlock lasts (now up to 24 hours, also the
+default), on all or chosen customers. Under *Keep a passkey per action* the admin can still keep a passkey per action
+for the vault, doors, Microsoft 365, lasting automation or Stackpilot itself (nothing by default). In the app, one
+approver passkey (or signing in with it) covers the other protected actions of that login for 24 hours; the kill
+switch, unlocking AI, passkeys, users, tokens, security settings and signing automation always ask their own. Admin
+sessions last up to 24 hours. Settings that still held the old defaults move to the new ones (migration 0031).

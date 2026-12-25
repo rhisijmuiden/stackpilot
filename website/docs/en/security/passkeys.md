@@ -103,8 +103,9 @@ On the sign-in page you have two ways:
 - Or enter your user name and password. If you have a passkey, you then see **One more step**: click **Confirm with
   passkey**.
 
-Admin sessions last at most 12 hours and *Keep me signed in* is ignored for admins: you sign in with your key at
-least once a day.
+Admin sessions last at most 24 hours and *Keep me signed in* is ignored for admins: you sign in with your key at
+least once a day. Signing in with an approver passkey also counts as the [one passkey](ai-connections.md#one-passkey-in-the-app)
+for the protected actions of that login.
 
 ## Confirming a protected change
 
